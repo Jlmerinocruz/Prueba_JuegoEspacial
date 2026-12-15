@@ -472,7 +472,7 @@ func _corners(root: Node3D, z0: float, z1: float, kind: String) -> void:
 		_box(root, Vector3(0.95, 0.05, length), Vector3(p.x, p.y, (z0 + z1) / 2.0), Vector3(0, 0, a - PI / 2), m.panel2, true)
 		if i % 2 == 0:
 			var lp := Vector3(cos(a), sin(a), 0) * 1.29
-			_box(root, Vector3(0.12, 0.02, length - 0.4), Vector3(lp.x, lp.y, (z0 + z1) / 2.0), Vector3(0, 0, a - PI / 2), strip)
+			_box(root, Vector3(0.07, 0.02, length - 0.4), Vector3(lp.x, lp.y, (z0 + z1) / 2.0), Vector3(0, 0, a - PI / 2), strip)
 
 
 ## Barandales amarillos a lo largo del módulo, en los paneles de arriba y abajo.
@@ -594,8 +594,8 @@ func _make_materials() -> void:
 	m.screen_green = _psx("pantalla_verde", Color.WHITE, 0.4, Color(0.6, 1.0, 0.7), 2.0)
 	m.screen_blue = _psx("pantalla_azul", Color.WHITE, 0.4, Color(0.6, 0.8, 1.0), 2.0)
 	m.map = _psx("mapa", Color.WHITE, 0.7, Color(0.6, 0.9, 1.0), 2.0)
-	m.strip = _psx("", Color(1, 1, 1), 1.0, Color(1.0, 0.95, 0.85), 0.45)
-	m.strip_pink = _psx("", Color(1, 1, 1), 1.0, Color(1.0, 0.4, 0.9), 0.6)
+	m.strip = _psx("", Color(0.55, 0.55, 0.52), 1.0, Color(1.0, 0.95, 0.85), 0.35)
+	m.strip_pink = _psx("", Color(0.55, 0.4, 0.5), 1.0, Color(1.0, 0.4, 0.9), 0.45)
 	m.lamp = _psx("", Color(1, 1, 1), 1.0, Color(1.0, 0.8, 0.5), 1.5)
 	m.oven = _psx("rejilla", Color.WHITE, 0.3, Color(1.0, 0.5, 0.2), 1.0)
 	m.red_light = _psx("", Color(1, 1, 1), 1.0, Color(1.0, 0.1, 0.05), 3.0)

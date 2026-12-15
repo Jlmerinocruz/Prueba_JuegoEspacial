@@ -6,7 +6,7 @@ Estás dentro de una pequeña estación espacial sin gravedad. Si te impulsas, s
 - Nodo 1: **HAB** (dormitorio, donde empiezas), **LAB-1** (laboratorio que lleva al Nodo 2), **COCINA** (hacia arriba) y **ESCLUSA** (cerrada por ahora).
 - Nodo 2: **CUPULA** (para ver el planeta), **INVERNADERO** (luz rosa y plantas), **ALMACEN**, **GIMNASIO** (hacia abajo) y **COMMS** (hacia arriba).
 
-**Estilo PS1:** el juego se dibuja a 384×216 y se agranda, los vértices tiemblan un poco, las texturas son pixel art y la pantalla tiene pocos colores con tramado. Todo eso está en `shaders/psx.gdshader` y `shaders/post_ps1.gdshader`.
+**Estilo PS1:** el juego se dibuja a 480×270 y se agranda, los vértices lejanos tiemblan un poco, las texturas son pixel art y la pantalla tiene pocos colores con tramado. Todo eso está en `shaders/psx.gdshader` y `shaders/post_ps1.gdshader`.
 
 ## Cómo abrirlo
 
