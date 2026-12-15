@@ -1,6 +1,7 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://player.gd" id="1"]
+[ext_resource type="Texture2D" path="res://ui/mano_abierta.svg" id="2"]
 
 [sub_resource type="CapsuleShape3D" id="shape"]
 radius = 0.3
@@ -27,13 +28,12 @@ offset_top = 16.0
 offset_right = 300.0
 offset_bottom = 100.0
 
-[node name="Mano" type="Label" parent="HUD"]
-offset_right = 48.0
-offset_bottom = 48.0
-theme_override_font_sizes/font_size = 32
-text = "·"
-horizontal_alignment = 1
-vertical_alignment = 1
+[node name="Mano" type="TextureRect" parent="HUD"]
+offset_right = 40.0
+offset_bottom = 40.0
+texture = ExtResource("2")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="Ayuda" type="Label" parent="HUD"]
 anchors_preset = 2
@@ -44,5 +44,5 @@ offset_top = -60.0
 offset_right = 700.0
 offset_bottom = -16.0
 modulate = Color(1, 1, 1, 0.6)
-text = "Ratón: mirar · Q/E: girar · Mantén clic derecho: agarrarte (✋) de cualquier parte
-Agarrado (✊): mueve el ratón para jalarte y suelta para salir volando · Espacio: propulsor (Shift: atrás) · Esc: liberar ratón"
+text = "Ratón: mirar · Q/E: girar · Mantén clic derecho: agarrarte (mano abierta) de cualquier parte
+Agarrado (mano cerrada): mueve el ratón para jalarte y suelta para salir volando · Espacio: propulsor (Shift: atrás) · Esc: liberar ratón"

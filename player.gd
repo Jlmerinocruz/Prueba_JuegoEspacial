@@ -7,7 +7,9 @@ extends CharacterBody3D
 
 @export var mouse_sensitivity := 0.003
 @export var roll_speed := 1.5          # giro con Q / E (radianes por segundo)
-@export var arm_length := 2.0          # lo más lejos que puedes estar del punto agarrado
+@export var arm_length := 0.8          # largo del brazo: si te agarras desde más lejos, te jalas hasta aquí
+@export var pull_in_speed := 1.5       # qué tan rápido te jalas hasta el largo del brazo (m/s)
+@export_range(0.0, 1.0) var swing_amount := 0.5  # cuánto se mueve tu cuerpo alrededor de la mano al mover el ratón
 @export var grip_absorb := 4.0         # qué tan rápido absorbe el brazo tu inercia al agarrarte (más = más brusco)
 @export var max_release_speed := 6.0   # velocidad máxima al soltarte después de un jalón
 @export var thruster_accel := 1.5      # empujón de emergencia (m/s²)
@@ -20,10 +22,13 @@ var grip_point := Vector3.ZERO         # el punto de la nave que tienes agarrado
 var hold_target := Vector3.ZERO        # dónde quiere tenerte el brazo
 var carry := Vector3.ZERO              # la inercia que traías al agarrarte, que el brazo va absorbiendo
 
+const OPEN_HAND := preload("res://ui/mano_abierta.svg")
+const CLOSED_HAND := preload("res://ui/mano_cerrada.svg")
+
 @onready var camera: Camera3D = $Camera3D
 @onready var ray: RayCast3D = $Camera3D/RayCast3D
 @onready var hud: Label = $HUD/Info
-@onready var hand: Label = $HUD/Mano
+@onready var hand: TextureRect = $HUD/Mano
 
 
 func _ready() -> void:
@@ -39,7 +44,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if holding:
 			# Agarrado, giras alrededor de tu mano y no de tu cabeza: el cuerpo se balancea
 			# alrededor del punto agarrado (mirar abajo = tu cuerpo sube por encima).
-			hold_target = grip_point + (global_basis * before.inverse()) * (hold_target - grip_point)
+			var offset := hold_target - grip_point
+			hold_target = grip_point + offset.lerp((global_basis * before.inverse()) * offset, swing_amount)
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -66,7 +72,10 @@ func _physics_process(delta: float) -> void:
 	if holding:
 		# No frenas en seco: sigues un poco con tu inercia mientras el brazo la absorbe.
 		carry *= exp(-grip_absorb * delta)
-		hold_target = grip_point + (hold_target + carry * delta - grip_point).limit_length(arm_length)
+		var offset := hold_target + carry * delta - grip_point
+		# Si te agarraste desde lejos, te vas jalando hasta tener el brazo a su largo normal.
+		offset = offset.normalized() * maxf(move_toward(offset.length(), arm_length, pull_in_speed * delta), 0.2)
+		hold_target = grip_point + offset
 		# El brazo te lleva a donde lo mueves; suavizado para que soltarte después de un jalón se sienta parejo.
 		velocity = velocity.lerp(((hold_target - global_position) / delta).limit_length(max_release_speed), 0.5)
 		fuel = max_fuel  # recargas el propulsor mientras estás agarrado
@@ -97,13 +106,13 @@ func _update_hud() -> void:
 	var center := get_viewport().get_visible_rect().size / 2.0
 	var hand_at := center
 	if holding:
-		hand.text = "✊"  # mano cerrada: estás agarrado
+		hand.texture = CLOSED_HAND
+		hand.modulate.a = 1.0
 		if not camera.is_position_behind(grip_point):
 			hand_at = camera.unproject_position(grip_point)  # la mano se queda en el punto agarrado
-	elif _surface_in_reach():
-		hand.text = "✋"  # mano abierta: puedes agarrarte aquí
 	else:
-		hand.text = "·"
+		hand.texture = OPEN_HAND
+		hand.modulate.a = 1.0 if _surface_in_reach() else 0.25  # transparente: no hay nada a tu alcance
 	hand.position = hand_at - hand.size / 2.0
 
 	hud.text = "Velocidad: %.1f m/s\nPropulsor: %d%%" % [velocity.length(), int(fuel / max_fuel * 100.0)]

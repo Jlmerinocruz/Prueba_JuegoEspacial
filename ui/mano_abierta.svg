@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<g opacity="0.95">
+<line x1="22" y1="30" x2="22" y2="12" stroke="#ffffff" stroke-width="12" stroke-linecap="round"/>
+<line x1="30" y1="28" x2="30" y2="8" stroke="#ffffff" stroke-width="12" stroke-linecap="round"/>
+<line x1="38" y1="28" x2="38" y2="10" stroke="#ffffff" stroke-width="12" stroke-linecap="round"/>
+<line x1="46" y1="32" x2="46" y2="16" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>
+<line x1="18" y1="46" x2="9" y2="32" stroke="#ffffff" stroke-width="12" stroke-linecap="round"/>
+<rect x="14.0" y="24.0" width="38" height="34" rx="11.0" fill="#ffffff"/>
+<line x1="22" y1="30" x2="22" y2="12" stroke="#20242c" stroke-width="8" stroke-linecap="round"/>
+<line x1="30" y1="28" x2="30" y2="8" stroke="#20242c" stroke-width="8" stroke-linecap="round"/>
+<line x1="38" y1="28" x2="38" y2="10" stroke="#20242c" stroke-width="8" stroke-linecap="round"/>
+<line x1="46" y1="32" x2="46" y2="16" stroke="#20242c" stroke-width="7" stroke-linecap="round"/>
+<line x1="18" y1="46" x2="9" y2="32" stroke="#20242c" stroke-width="8" stroke-linecap="round"/>
+<rect x="16.0" y="26.0" width="34" height="30" rx="9.0" fill="#20242c"/>
+
+<path d="M26 12 V28 M34 11 V28 M42 14 V29" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.8"/>
+</g>
+</svg>
