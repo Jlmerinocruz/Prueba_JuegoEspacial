@@ -1,63 +1,56 @@
 @tool
 extends Node3D
-## Construye la estación espacial con código: módulos redondos, ventanas, paneles,
-## barandales, luces y cables. Es @tool para que también la veas en el editor.
+## Construye la estación espacial con código: nodos redondos, módulos con ventanas,
+## paneles, barandales, luces y cosas de la tripulación. Es @tool para que también
+## la veas en el editor.
 ##
-## Para cambiar la forma de la estación, mira la función _build_station() de abajo:
-## cada línea module(...) es un módulo. Los números son metros.
+## Para cambiar la forma de la estación, mira _build_station(): cada línea
+## _module(...) es un módulo. Los números son metros.
 
 const R_OUT := 1.9   # radio exterior de los módulos (casco)
 const R_IN := 1.6    # radio interior (la pared)
 const RACK := 1.2    # distancia del centro a la cara de los paneles: el pasillo mide 2.4 m
+const NODE_R := 2.0  # radio interior de los nodos (esferas)
+const FONT := preload("res://ui/fuente/VT323-Regular.ttf")
 
 var rng := RandomNumberGenerator.new()
-var hull: CSGCombiner3D      # todo lo sólido del casco
+var shells: CSGCombiner3D    # todo lo sólido del casco
 var interior: CSGCombiner3D  # el hueco por dentro (se resta del casco)
 var holes: CSGCombiner3D     # los huecos de las ventanas (también se restan)
-var details: Node3D          # paneles, luces y demás cosas de adentro
-var lights: Array[OmniLight3D] = []
+var details: Node3D          # todo lo que hay adentro
+var used_dirs := {}          # qué salidas de cada nodo ya tienen módulo
 
-# Materiales
-var m_white := _mat(Color(0.9, 0.9, 0.91), 0.5)
-var m_cream := _mat(Color(0.84, 0.82, 0.77), 0.7)
-var m_grey := _mat(Color(0.55, 0.57, 0.6), 0.4, 0.5)
-var m_dark := _mat(Color(0.1, 0.11, 0.13), 0.6)
-var m_rail := _mat(Color(1.0, 0.75, 0.12), 0.35, 0.3)
-var m_blue := _mat(Color(0.25, 0.33, 0.5), 0.8)
-var m_red := _mat(Color(0.75, 0.12, 0.1), 0.5)
-var m_bag := _mat(Color(0.78, 0.72, 0.6), 0.95)
-var m_hull := _mat(Color(0.85, 0.85, 0.86), 0.45, 0.2)
-var m_screen := _glow(Color(0.25, 0.7, 1.0), 1.2)
-var m_screen_green := _glow(Color(0.3, 1.0, 0.5), 1.0)
-var m_strip := _glow(Color(1.0, 0.95, 0.85), 0.7)
-var m_red_light := _glow(Color(1.0, 0.1, 0.05), 3.0)
-var m_glass := _glass()
+# Materiales estilo PS1 (ver shaders/psx.gdshader)
+var m := {}
 
 
 func _ready() -> void:
 	for c in get_children():
 		c.free()
-	lights.clear()
 	rng.seed = 7  # misma "suerte" siempre: la estación sale igual cada vez
+	used_dirs.clear()
+	_make_materials()
 	_build_station()
 
 
 func _process(_delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
-	# La luz roja de la esclusa parpadea despacio.
 	var t := Time.get_ticks_msec() / 1000.0
-	for l in lights:
+	for l in get_tree().get_nodes_in_group("luz_especial"):
 		if l.has_meta("pulse"):
-			l.light_energy = 0.3 + 0.25 * sin(t * 2.5)
+			l.light_energy = 0.35 + 0.3 * sin(t * 2.5)
+		elif l.has_meta("flicker"):
+			# Un foco viejo que falla de vez en cuando.
+			l.light_energy = 0.0 if fmod(t, 4.3) > 3.9 and fmod(t * 13.0, 1.0) > 0.4 else 0.55
 
 
 func _build_station() -> void:
-	hull = CSGCombiner3D.new()
+	var hull := CSGCombiner3D.new()
 	hull.name = "Casco"
 	hull.use_collision = true
 	add_child(hull)
-	var shells := CSGCombiner3D.new()
+	shells = CSGCombiner3D.new()
 	interior = CSGCombiner3D.new()
 	interior.operation = CSGShape3D.OPERATION_SUBTRACTION
 	holes = CSGCombiner3D.new()
@@ -65,128 +58,157 @@ func _build_station() -> void:
 	hull.add_child(shells)
 	hull.add_child(interior)
 	hull.add_child(holes)
-	hull.material_override = m_hull
 	details = Node3D.new()
 	details.name = "Detalles"
 	add_child(details)
 
-	# Nodo central: una esfera de la que salen los módulos.
-	_csg_sphere(shells, 2.4, Vector3.ZERO)
-	_csg_sphere(interior, 2.0, Vector3.ZERO)
-	_hub_details()
+	var n1 := Vector3.ZERO
+	var n2 := Vector3(0, 0, 1.8 + 8.0 + 1.8)
+	_node("NODO 1", n1)
+	_node("NODO 2", n2)
 
-	# module(nombre, dirección, largo, ventanas (metros desde el inicio), tipo)
-	_module("Laboratorio", Vector3.BACK, 9.0, [1.5, 4.0, 6.5], "lab")
-	_module("Habitacion", Vector3.FORWARD, 6.0, [2.0, 4.5], "casa")
-	_module("Cupula", Vector3.RIGHT, 1.6, [], "cupula")
-	_module("Esclusa", Vector3.LEFT, 3.0, [], "esclusa")
+	# _module(letrero, nodo de salida, dirección, largo, ventanas (metros desde el inicio), tipo, llega a otro nodo)
+	_module("LAB-1", n1, Vector3.BACK, 8.0, [1.5, 4.5, 6.5], "laboratorio", true)
+	_module("HAB", n1, Vector3.FORWARD, 6.0, [2.0, 4.0], "habitacion")
+	_module("ESCLUSA", n1, Vector3.LEFT, 3.0, [], "esclusa")
+	_module("COCINA", n1, Vector3.UP, 4.0, [2.0], "cocina")
+	_module("CUPULA", n2, Vector3.RIGHT, 1.6, [], "cupula")
+	_module("ALMACEN", n2, Vector3.LEFT, 5.0, [], "almacen")
+	_module("INVERNADERO", n2, Vector3.BACK, 7.0, [1.5, 3.5, 5.5], "invernadero")
+	_module("GIMNASIO", n2, Vector3.DOWN, 4.0, [2.0], "gimnasio")
+	_module("COMMS", n2, Vector3.UP, 3.5, [], "comms")
+	_closed_hatches([n1, n2])
 
 
-## Un módulo es un tubo que sale del nodo central hacia "dir".
-func _module(mod_name: String, dir: Vector3, length: float, windows: Array, kind: String) -> void:
+# ---------------------------------------------------------------- nodos y módulos
+
+func _node(label_text: String, pos: Vector3) -> void:
+	used_dirs[pos] = []
+	_csg_sphere(shells, NODE_R + 0.4, pos, m.hull)
+	_csg_sphere(interior, NODE_R, pos, m.wall)
+	var hub := Node3D.new()
+	hub.name = label_text.replace(" ", "")
+	hub.position = pos
+	details.add_child(hub)
+	_light(hub, Vector3(0, 0.6, 0), Color(1.0, 0.92, 0.8), 0.8, 5.0)
+
+
+## Un módulo es un tubo que sale de un nodo hacia "dir".
+func _module(label_text: String, from: Vector3, dir: Vector3, length: float, windows: Array, kind: String, to_node := false) -> void:
+	used_dirs[from].append(dir)
+	if to_node:
+		used_dirs[from + dir * (1.8 + length + 1.8)].append(-dir)
 	var root := Node3D.new()
-	root.name = mod_name
+	root.name = label_text
 	details.add_child(root)
 	# El módulo se construye a lo largo de +Z y luego se gira hacia "dir".
 	var up := Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT
-	var b := Basis.looking_at(-dir, up)
-	root.transform = Transform3D(b, dir * 1.8)
+	root.transform = Transform3D(Basis.looking_at(-dir, up), from + dir * 1.8)
 	var xf := root.transform
 
-	var capped := kind != "cupula"
-	# Casco por fuera (con tapa al final) y hueco por dentro.
-	_csg_tube(hull.get_child(0), R_OUT, 0.0, length + (0.3 if capped else 0.0), xf)
-	_csg_tube(interior, R_IN, -1.0, length, xf)
+	var capped := kind != "cupula" and not to_node
+	_csg_tube(shells, R_OUT, 0.0, length + (0.3 if capped else 0.0), xf, m.hull)
+	_csg_tube(interior, R_IN, -1.0, length + (1.0 if to_node else 0.0), xf, m.wall)
 
-	# Marco grueso donde el módulo se une con el nodo central (como una escotilla abierta).
-	_ring(root, Vector3(0, 0, 0.35), 1.42, 1.6, m_grey)
-	if capped:
-		_ring(root, Vector3(0, 0, length - 0.1), 1.42, 1.6, m_grey)
+	# Marcos de escotilla en las puntas, con franjas de advertencia.
+	_hatch_frame(root, 0.35)
+	if capped or to_node:
+		_hatch_frame(root, length - 0.1)
+	# Letrero en la entrada, para saber a dónde vas.
+	_sign(root, label_text, Vector3(0, RACK - 0.02, 0.55), Vector3(PI / 2, 0, PI), 36, Color(0.15, 0.18, 0.25))
+	if to_node:
+		_sign(root, "NODO 2", Vector3(0, RACK - 0.02, length - 0.55), Vector3(PI / 2, 0, 0), 36, Color(0.15, 0.18, 0.25))
 
-	# Ventanas redondas a los lados.
+	# Ventanas redondas a los lados, centradas en un panel.
 	var window_z: Array[float] = []
 	for w in windows:
-		var wz := 1.075 + roundf(w - 1.075)  # centramos la ventana en uno de los paneles
+		var wz := 1.075 + roundf(w - 1.075)
 		window_z.append(wz)
 		for side in [-1.0, 1.0]:
 			_porthole(root, xf, Vector3(side, 0, 0), wz, 0.33)
 
 	# Paneles por dentro: arriba, abajo y a los lados (menos donde hay ventana).
 	var z := 0.6
-	var end_z := length - (0.4 if capped else -0.2)
+	var end_z := length - (0.4 if capped or to_node else -0.2)
 	if kind == "cupula":
 		end_z = length - 0.1
+	var index := 0
 	while z + 0.95 <= end_z:
 		var center := z + 0.475
 		var near_window := false
 		for wz in window_z:
 			if absf(wz - center) < 0.3:
 				near_window = true
-		_rack(root, Vector3.UP, center, kind)
-		_rack(root, Vector3.DOWN, center, kind)
-		if not near_window:
-			_rack(root, Vector3.LEFT, center, kind)
-			_rack(root, Vector3.RIGHT, center, kind)
-		else:
+		_rack(root, Vector3.UP, center, kind, "%s%d" % [label_text.left(1), index * 4 + 1])
+		_rack(root, Vector3.DOWN, center, kind, "%s%d" % [label_text.left(1), index * 4 + 2])
+		if near_window:
 			_window_frame_panels(root, center)
+		else:
+			_rack(root, Vector3.LEFT, center, kind, "%s%d" % [label_text.left(1), index * 4 + 3])
+			_rack(root, Vector3.RIGHT, center, kind, "%s%d" % [label_text.left(1), index * 4 + 4])
 		z += 1.0
+		index += 1
 	var run_end := z - 0.05
 	if run_end > 1.5:
-		_corners(root, 0.6, run_end)
+		_corners(root, 0.6, run_end, kind)
 		_rails(root, 0.6, run_end)
 
-	# Luces del techo cada 2.5 m.
+	# Luces del techo.
+	var light_color := Color(1.0, 0.93, 0.82)
+	match kind:
+		"invernadero": light_color = Color(1.0, 0.45, 0.9)
+		"comms": light_color = Color(0.6, 0.8, 1.0)
+		"almacen": light_color = Color(0.95, 0.85, 0.6)
 	var lz := 1.2
+	var count := 0
 	while lz < length - 0.3:
-		_light(root, Vector3(0, 0.9, lz), Color(1.0, 0.95, 0.88), 0.45, 3.5)
+		var l := _light(root, Vector3(0, 0.9, lz), light_color, 0.6, 4.0)
+		if kind == "almacen" and count == 1:
+			l.set_meta("flicker", true)
+			l.add_to_group("luz_especial")
 		lz += 2.5
+		count += 1
 
 	match kind:
-		"lab":
-			_end_window(root, xf, length, 0.55)
-			_lab_extras(root, length)
-		"casa":
+		"laboratorio": _lab_extras(root, length)
+		"habitacion":
+			_end_window(root, xf, length, 0.5)
 			_house_extras(root, length)
-		"cupula":
-			_cupola(root, xf, length)
-		"esclusa":
-			_airlock(root, length)
+		"cupula": _cupola(root, xf, length)
+		"esclusa": _airlock(root, length)
+		"cocina": _kitchen_extras(root, length)
+		"almacen": _storage_extras(root, length)
+		"invernadero":
+			_end_window(root, xf, length, 0.6)
+			_greenhouse_extras(root, length)
+		"gimnasio": _gym_extras(root, length)
+		"comms": _comms_extras(root, length)
 
 
-# ---------------------------------------------------------------- piezas grandes
+## En las salidas de los nodos que no llevan a ningún lado ponemos escotillas cerradas.
+func _closed_hatches(nodes: Array) -> void:
+	for pos in nodes:
+		for d in [Vector3.UP, Vector3.DOWN, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+			if d in used_dirs[pos]:
+				continue
+			var hatch := Node3D.new()
+			hatch.position = pos + d * (NODE_R - 0.12)
+			hatch.basis = _basis_y_to(-d)
+			details.add_child(hatch)
+			_cyl(hatch, 0.75, 0.1, Vector3.ZERO, Vector3.ZERO, m.metal)
+			_cyl(hatch, 0.6, 0.12, Vector3(0, 0.01, 0), Vector3.ZERO, m.panel)
+			var wheel := _ring(hatch, Vector3(0, 0.1, 0), 0.2, 0.25, m.dark)
+			wheel.rotation = Vector3.ZERO
+			_sign(hatch, "NO ABRIR", Vector3(0, 0.08, 0.4), Vector3(-PI / 2, 0, 0), 24, Color(0.7, 0.1, 0.05))
 
-func _hub_details() -> void:
-	var hub := Node3D.new()
-	hub.name = "NodoCentral"
-	details.add_child(hub)
-	# Aros de metal arriba y abajo (donde no hay módulos), para que la esfera no se vea lisa.
-	for y in [-1.7, -1.85, 1.7, 1.85]:
-		var rr := sqrt(4.0 - y * y)
-		var ring := _ring(hub, Vector3(0, y, 0), rr - 0.08, rr + 0.02, m_grey)
-		ring.rotation = Vector3.ZERO
-	for y in [-1.95, 1.95]:
-		_cyl(hub, 0.3, 0.04, Vector3(0, y, 0), Vector3.ZERO, m_strip)
-	_light(hub, Vector3(0, 1.2, 0), Color(1.0, 0.95, 0.88), 1.0, 5.0)
-	var label := Label3D.new()
-	label.text = "NODO 1"
-	label.font_size = 64
-	label.pixel_size = 0.004
-	label.modulate = Color(0.15, 0.2, 0.3)
-	label.position = Vector3(0, -1.6, 0)
-	label.rotation = Vector3(-PI / 2, 0, 0)
-	hub.add_child(label)
-	# Unas cosas flotando sueltas (si chocas con ellas, se mueven).
-	_floating_bag(Vector3(0.6, 0.5, 0.3), Vector3(0.2, 0.4, 0.1))
-	_floating_bag(Vector3(-0.7, -0.6, -0.4), Vector3(-0.1, 0.2, 0.3))
-	_floating_tablet(Vector3(0.3, -0.4, -0.9))
 
+# ---------------------------------------------------------------- zonas especiales
 
 func _cupola(root: Node3D, xf: Transform3D, length: float) -> void:
-	# Domo de vidrio con ventanas grandes, al final del módulo, mirando al planeta.
+	# Domo con ventanas grandes, al final del módulo, mirando al planeta.
 	var c := xf * Vector3(0, 0, length)
-	_csg_sphere(hull.get_child(0), R_OUT, c)
-	_csg_sphere(interior, R_IN, c)
-	# Ventana central grande y seis alrededor.
+	_csg_sphere(shells, R_OUT, c, m.hull)
+	_csg_sphere(interior, R_IN, c, m.wall)
 	var dirs: Array[Vector3] = [Vector3(0, 0, 1)]
 	for i in 6:
 		var a := TAU * i / 6.0
@@ -196,19 +218,19 @@ func _cupola(root: Node3D, xf: Transform3D, length: float) -> void:
 		var hole := CSGCylinder3D.new()
 		hole.radius = 0.62 if i == 0 else 0.48
 		hole.height = 1.2
-		hole.sides = 32
+		hole.sides = 12  # pocas caras: estilo PS1
+		hole.material = m.metal
 		hole.transform = xf * Transform3D(_basis_y_to(d), Vector3(0, 0, length) + d * 1.75)
 		holes.add_child(hole)
-		var frame := _ring(root, Vector3(0, 0, length) + d * 1.6, hole.radius, hole.radius + 0.1, m_grey)
+		var frame := _ring(root, Vector3(0, 0, length) + d * 1.6, hole.radius, hole.radius + 0.1, m.metal)
 		frame.basis = _basis_y_to(d)
-	# Vidrio: media esfera transparente (con colisión para que no te salgas).
-	# Quitamos la "tapa" plana de la media esfera para que puedas entrar al domo.
+	# Vidrio: media esfera transparente sin la "tapa" plana, para que puedas entrar al domo.
 	var sm := SphereMesh.new()
 	sm.radius = 1.75
 	sm.height = 1.75
 	sm.is_hemisphere = true
-	sm.radial_segments = 48
-	sm.rings = 12
+	sm.radial_segments = 16
+	sm.rings = 6
 	var all_faces := sm.get_faces()
 	var dome_faces := PackedVector3Array()
 	var st := SurfaceTool.new()
@@ -222,9 +244,9 @@ func _cupola(root: Node3D, xf: Transform3D, length: float) -> void:
 	st.generate_normals()
 	var glass := MeshInstance3D.new()
 	glass.mesh = st.commit()
-	glass.material_override = m_glass
+	glass.material_override = m.glass
 	glass.position = Vector3(0, 0, length)
-	glass.rotation = Vector3(PI / 2, 0, 0)  # la media esfera apunta hacia afuera del módulo
+	glass.rotation = Vector3(PI / 2, 0, 0)
 	root.add_child(glass)
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
@@ -234,10 +256,11 @@ func _cupola(root: Node3D, xf: Transform3D, length: float) -> void:
 	shape.shape = dome_shape
 	body.add_child(shape)
 	glass.add_child(body)
-	# Consola de control abajo, para mirar el planeta.
-	_box(root, Vector3(1.4, 0.35, 0.5), Vector3(0, -1.15, length - 0.3), Vector3(-0.4, 0, 0), m_white, true)
+	# Consola para mirar el planeta.
+	_box(root, Vector3(1.4, 0.35, 0.5), Vector3(0, -1.15, length - 0.3), Vector3(-0.4, 0, 0), m.panel, true)
 	for i in 3:
-		_box(root, Vector3(0.36, 0.22, 0.02), Vector3(-0.45 + i * 0.45, -0.98, length - 0.18), Vector3(-0.4, 0, 0), m_screen if i != 1 else m_screen_green)
+		_box(root, Vector3(0.36, 0.02, 0.22), Vector3(-0.45 + i * 0.45, -0.97, length - 0.2), Vector3(-0.4 + PI / 2, 0, 0), m.screen_blue if i != 1 else m.screen_green)
+	_sign(root, "NO TE DUERMAS AQUI", Vector3(0, -0.95, length - 0.48), Vector3(-0.4, 0, 0), 18, Color(0.2, 0.2, 0.25))
 	_light(root, Vector3(0, -0.8, length - 0.4), Color(0.5, 0.7, 1.0), 0.3, 2.5)
 
 
@@ -247,153 +270,239 @@ func _airlock(root: Node3D, length: float) -> void:
 	door.name = "Compuerta"
 	door.position = Vector3(0, 0, length - 0.05)
 	root.add_child(door)
-	_cyl(door, 1.05, 0.12, Vector3.ZERO, Vector3(PI / 2, 0, 0), m_grey)
-	_cyl(door, 0.85, 0.14, Vector3(0, 0, -0.02), Vector3(PI / 2, 0, 0), m_white)
-	var wheel := _ring(door, Vector3(0, 0, -0.18), 0.28, 0.34, m_dark)
+	_cyl(door, 1.1, 0.12, Vector3.ZERO, Vector3(PI / 2, 0, 0), m.stripes)
+	_cyl(door, 0.85, 0.14, Vector3(0, 0, -0.02), Vector3(PI / 2, 0, 0), m.panel)
+	var wheel := _ring(door, Vector3(0, 0, -0.18), 0.28, 0.34, m.dark)
 	wheel.rotation = Vector3(PI / 2, 0, 0)
 	for a in [0.0, PI / 3, 2 * PI / 3]:
-		_box(door, Vector3(0.6, 0.04, 0.04), Vector3(0, 0, -0.18), Vector3(0, 0, a), m_dark)
-	_cyl(door, 0.08, 0.2, Vector3(0, 0, -0.12), Vector3(PI / 2, 0, 0), m_dark)
-	for i in 10:
-		var a := TAU * i / 10.0
-		_box(door, Vector3(0.18, 0.08, 0.02), Vector3(cos(a), sin(a), -0.08) * Vector3(0.95, 0.95, 1), Vector3(0, 0, a + PI / 2), m_rail if i % 2 == 0 else m_dark)
-	var label := Label3D.new()
-	label.text = "ESCLUSA"
-	label.font_size = 48
-	label.pixel_size = 0.004
-	label.modulate = Color(0.85, 0.1, 0.05)
-	label.position = Vector3(0, 0.62, -0.1)
-	label.rotation = Vector3(0, PI, 0)
-	door.add_child(label)
-	_box(root, Vector3(0.25, 0.08, 0.08), Vector3(0, 1.15, length - 0.5), Vector3.ZERO, m_red_light)
+		_box(door, Vector3(0.6, 0.04, 0.04), Vector3(0, 0, -0.18), Vector3(0, 0, a), m.dark)
+	_sign(door, "ESCLUSA", Vector3(0, 0.6, -0.1), Vector3(0, PI, 0), 48, Color(0.85, 0.1, 0.05))
+	_sign(door, "REVISA TU TRAJE\nANTES DE SALIR", Vector3(0, -0.55, -0.1), Vector3(0, PI, 0), 22, Color(0.15, 0.15, 0.2))
+	_box(root, Vector3(0.25, 0.08, 0.08), Vector3(0, 1.15, length - 0.5), Vector3.ZERO, m.red_light)
 	var red := _light(root, Vector3(0, 0.95, length - 0.6), Color(1, 0.1, 0.05), 0.4, 2.5)
 	red.set_meta("pulse", true)
+	red.add_to_group("luz_especial")
 	# Trajes espaciales colgados a los lados.
 	for side in [-1.0, 1.0]:
 		var suit := Node3D.new()
-		suit.position = Vector3(side * 0.9, 0, 0.9)
-		suit.scale = Vector3.ONE * 0.8
+		suit.position = Vector3(side * 0.85, 0, 1.0)
 		suit.rotation = Vector3(0, -side * PI / 2, 0)
+		suit.scale = Vector3.ONE * 0.8
 		root.add_child(suit)
-		_capsule(suit, 0.24, 0.9, Vector3(0, -0.05, 0), Vector3.ZERO, m_white)
-		_sphere(suit, 0.17, Vector3(0, 0.55, 0), m_white)
-		_sphere(suit, 0.12, Vector3(0, 0.55, 0.08), _glow(Color(0.9, 0.6, 0.2), 0.3))
-		_capsule(suit, 0.07, 0.6, Vector3(0.3, 0.05, 0), Vector3(0, 0, 0.2), m_white)
-		_capsule(suit, 0.07, 0.6, Vector3(-0.3, 0.05, 0), Vector3(0, 0, -0.2), m_white)
-		_box(suit, Vector3(0.36, 0.45, 0.16), Vector3(0, 0.05, -0.22), Vector3.ZERO, m_grey)
+		_capsule(suit, 0.24, 0.9, Vector3(0, -0.05, 0), Vector3.ZERO, m.fabric_white)
+		_sphere(suit, 0.17, Vector3(0, 0.55, 0), m.panel)
+		_sphere(suit, 0.12, Vector3(0, 0.55, 0.08), m.visor)
+		_capsule(suit, 0.07, 0.6, Vector3(0.3, 0.05, 0), Vector3(0, 0, 0.2), m.fabric_white)
+		_capsule(suit, 0.07, 0.6, Vector3(-0.3, 0.05, 0), Vector3(0, 0, -0.2), m.fabric_white)
+		_box(suit, Vector3(0.36, 0.45, 0.16), Vector3(0, 0.05, -0.22), Vector3.ZERO, m.metal)
+		_box(suit, Vector3(0.1, 0.06, 0.02), Vector3(-0.08, 0.2, 0.21), Vector3.ZERO, m.blue if side > 0 else m.red)
 
 
 func _lab_extras(root: Node3D, length: float) -> void:
 	# Cables que corren por una esquina.
 	for i in 3:
-		_cyl(root, 0.025, length - 1.0, Vector3(0.95 + i * 0.05, 0.95 - i * 0.05, length / 2.0), Vector3(PI / 2, 0, 0), [m_dark, m_red, m_blue][i])
-	_floating_tablet(root.transform * Vector3(0.2, 0.3, 3.0))
-	_floating_bag(root.transform * Vector3(-0.3, -0.5, 5.5), Vector3(0.1, -0.3, 0.2))
+		_cyl(root, 0.025, length - 1.0, Vector3(0.95 + i * 0.05, 0.95 - i * 0.05, length / 2.0), Vector3(PI / 2, 0, 0), [m.dark, m.red, m.blue][i])
+	# Caja de guantes: una caja con frente de vidrio y dos agujeros para las manos.
+	var gb := Node3D.new()
+	gb.position = Vector3(-0.85, 0, 3.0)
+	gb.rotation = Vector3(0, PI / 2, 0)
+	root.add_child(gb)
+	_box(gb, Vector3(0.8, 0.55, 0.45), Vector3.ZERO, Vector3.ZERO, m.panel, true)
+	_box(gb, Vector3(0.7, 0.4, 0.02), Vector3(0, 0.02, 0.23), Vector3.ZERO, m.glass)
+	for x in [-0.18, 0.18]:
+		_cyl(gb, 0.08, 0.03, Vector3(x, -0.05, 0.24), Vector3(PI / 2, 0, 0), m.dark)
+	_sign(gb, "MUESTRAS", Vector3(0, 0.3, 0.24), Vector3.ZERO, 20, Color(0.2, 0.2, 0.3))
+	# Tubos de muestras de colores.
+	for i in 6:
+		_cyl(root, 0.025, 0.12, Vector3(0.2 - i * 0.07, -RACK + 0.08, 5.5), Vector3.ZERO, [m.red, m.blue, m.leaf, m.rail][i % 4])
+	_floating_tablet(root.transform * Vector3(0.2, 0.3, 2.0))
+	_floating_bag(root.transform * Vector3(-0.3, -0.5, 6.0), Vector3(0.1, -0.3, 0.2))
 
 
 func _house_extras(root: Node3D, length: float) -> void:
-	# Sacos de dormir amarrados a la pared y una foto.
-	for z in [1.0, 3.3]:
-		var bag := _capsule(root, 0.3, 1.7, Vector3(-1.0, 0, z + 0.5), Vector3.ZERO, m_blue)
-		bag.scale = Vector3(1, 1, 0.5)
-		bag.rotation = Vector3(0, PI / 2, 0)
-		_box(root, Vector3(0.04, 1.2, 0.04), Vector3(-1.05, 0, z + 0.5), Vector3.ZERO, m_dark)
-	_box(root, Vector3(0.02, 0.2, 0.28), Vector3(1.18, 0.2, 2.7), Vector3.ZERO, _glow(Color(0.4, 0.6, 0.9), 0.4))
-	_floating_bag(root.transform * Vector3(0.2, 0.4, 3.5), Vector3(0.3, 0.1, -0.2))
+	# Sacos de dormir amarrados a la pared, cada uno con el nombre de su dueño.
+	var crew := [["KOVAC", m.bag_blue], ["IBARRA", m.bag_red], ["OKAFOR", m.bag_blue]]
+	for i in crew.size():
+		var z := 1.0 + i * 1.6
+		if i == 1:
+			z = 2.6
+		var side := -1.0 if i != 1 else 1.0
+		var bag := _capsule(root, 0.3, 1.6, Vector3(side * 0.98, 0, z), Vector3.ZERO, crew[i][1])
+		bag.scale = Vector3(0.45, 1, 1)
+		_box(root, Vector3(0.03, 0.04, 0.62), Vector3(side * 0.85, 0.3, z), Vector3.ZERO, m.dark)
+		_box(root, Vector3(0.03, 0.04, 0.62), Vector3(side * 0.85, -0.3, z), Vector3.ZERO, m.dark)
+		_sign(root, crew[i][0], Vector3(side * 0.83, 0.62, z), Vector3(0, -side * PI / 2, 0), 20, Color(0.9, 0.9, 0.85))
+		_box(root, Vector3(0.02, 0.1, 0.12), Vector3(side * 0.9, 0.8, z + 0.4), Vector3.ZERO, m.lamp)
+	# Una foto pegada con cinta y una nota.
+	_box(root, Vector3(0.01, 0.12, 0.16), Vector3(-1.17, 0.35, 4.6), Vector3.ZERO, m.photo)
+	_box(root, Vector3(0.01, 0.03, 0.06), Vector3(-1.16, 0.42, 4.6), Vector3(0.3, 0, 0), m.tape)
+	_box(root, Vector3(0.01, 0.12, 0.12), Vector3(1.17, 0.3, 1.3), Vector3(0.1, 0, 0), m.note)
+	_sign(root, "LLAMAR\nA MAMA\nEL DOMINGO", Vector3(1.155, 0.3, 1.3), Vector3(0.1, -PI / 2, 0), 9, Color(0.15, 0.15, 0.3))
+	_floating_duck(root.transform * Vector3(0.1, 0.2, 3.3))
+	_floating_bag(root.transform * Vector3(0.3, -0.4, 4.5), Vector3(0.3, 0.1, -0.2))
+
+
+func _kitchen_extras(root: Node3D, length: float) -> void:
+	# Mesa en medio con correas, bolsitas de comida pegadas con velcro y un horno.
+	_box(root, Vector3(0.7, 0.06, 0.9), Vector3(0, -0.6, 2.0), Vector3.ZERO, m.metal, true)
+	_box(root, Vector3(0.08, 0.55, 0.08), Vector3(0, -0.9, 2.0), Vector3.ZERO, m.metal)
+	for i in 8:
+		var food := _box(root, Vector3(0.02, 0.14, 0.1), Vector3(1.18, 0.35 - (i / 4) * 0.25, 0.9 + (i % 4) * 0.15), Vector3(0, 0, rng.randf_range(-0.1, 0.1)), [m.food_a, m.food_b][i % 2])
+	_box(root, Vector3(0.5, 0.3, 0.02), Vector3(-1.18, 0.3, 3.2), Vector3(0, PI / 2, 0), m.oven)
+	_sign(root, "COCINA\nLIMPIA LO QUE FLOTE", Vector3(0, RACK - 0.02, 1.4), Vector3(PI / 2, 0, PI), 20, Color(0.2, 0.15, 0.1))
+	for i in 3:
+		_floating_food(root.transform * Vector3(rng.randf_range(-0.4, 0.4), rng.randf_range(-0.2, 0.4), 1.5 + i * 0.6))
+
+
+func _storage_extras(root: Node3D, length: float) -> void:
+	# Bolsas de carga apiladas y una red que las detiene.
+	for i in 10:
+		var z := 0.9 + i * 0.4
+		_box(root, Vector3(0.45, 0.35, 0.38), Vector3(0.7 * (1 if i % 2 else -1), -0.75, z), Vector3(0, rng.randf_range(-0.3, 0.3), 0), m.fabric, true)
+	for i in 6:
+		_box(root, Vector3(0.02, 0.9, 0.02), Vector3(0.45, -0.6, 1.0 + i * 0.6), Vector3.ZERO, m.dark)
+	_box(root, Vector3(0.02, 0.02, 3.4), Vector3(0.45, -0.2, 2.5), Vector3.ZERO, m.dark)
+	_box(root, Vector3(0.5, 0.5, 0.5), Vector3(-0.6, 0.6, 3.6), Vector3(0.1, 0.3, 0), m.metal, true)
+	_sign(root, "QUIEN SE COMIO\nMIS GALLETAS?", Vector3(-0.34, 0.6, 3.6), Vector3(0, -PI / 2 + 0.3, 0), 14, Color(0.6, 0.1, 0.1))
+	_floating_bag(root.transform * Vector3(0.2, 0.3, 2.0), Vector3(0.05, 0.2, 0.1))
+	_floating_bag(root.transform * Vector3(-0.3, 0.0, 4.0), Vector3(0.2, -0.1, 0.05))
+
+
+func _greenhouse_extras(root: Node3D, length: float) -> void:
+	_sign(root, "NO TOCAR LOS TOMATES\n- IBARRA", Vector3(1.17, 0.0, 6.4), Vector3(0, -PI / 2, 0), 16, Color(0.9, 0.9, 0.8))
+	# Bolsa de agua y una regadera flotando.
+	_floating_bag(root.transform * Vector3(0.0, 0.3, 2.5), Vector3(0.1, 0.05, 0.1))
+
+
+func _gym_extras(root: Node3D, length: float) -> void:
+	# Caminadora con arnés de ligas (sin gravedad hay que amarrarse para correr).
+	_box(root, Vector3(0.7, 0.12, 1.4), Vector3(0, -RACK + 0.06, 2.0), Vector3.ZERO, m.metal, true)
+	_box(root, Vector3(0.6, 0.02, 1.3), Vector3(0, -RACK + 0.13, 2.0), Vector3.ZERO, m.dark)
+	for x in [-0.25, 0.25]:
+		_cyl(root, 0.012, 1.0, Vector3(x, -0.65, 2.0), Vector3(0, 0, x * 0.4), m.rail)
+	# Bicicleta fija pegada a la pared.
+	var bike := Node3D.new()
+	bike.position = Vector3(1.0, 0, 3.3)
+	bike.rotation = Vector3(0, 0, PI / 2)
+	root.add_child(bike)
+	_cyl(bike, 0.22, 0.06, Vector3(0, 0.1, 0), Vector3.ZERO, m.dark)
+	_box(bike, Vector3(0.08, 0.5, 0.08), Vector3(0, -0.2, 0), Vector3.ZERO, m.metal)
+	_box(bike, Vector3(0.22, 0.05, 0.12), Vector3(0, -0.45, 0), Vector3.ZERO, m.dark)
+	_sign(root, "30 MIN DIARIOS\nO TUS HUESOS LLORAN", Vector3(-1.17, 0.4, 2.0), Vector3(0, PI / 2, 0), 16, Color(0.2, 0.2, 0.3))
+	var towel := _rigid(root.transform * Vector3(0.2, 0.2, 1.2), Vector3(0.3, 0.2, 0.1), 0.3, Vector3(0.5, 0.04, 0.3))
+	_box(towel, Vector3(0.5, 0.04, 0.3), Vector3.ZERO, m.bag_red)
+
+
+func _comms_extras(root: Node3D, length: float) -> void:
+	# Pantalla grande con el mapa de la estación, radio y audífonos.
+	_box(root, Vector3(0.02, 0.5, 0.7), Vector3(-1.17, 0.1, 1.7), Vector3.ZERO, m.map)
+	_sign(root, "MAPA", Vector3(-1.15, 0.42, 1.7), Vector3(0, PI / 2, 0), 18, Color(0.5, 0.9, 1.0))
+	for i in 4:
+		_cyl(root, 0.035, 0.05, Vector3(1.17, -0.2, 1.3 + i * 0.15), Vector3(0, 0, PI / 2), m.dark)
+	_box(root, Vector3(0.02, 0.12, 0.5), Vector3(1.18, 0.05, 1.5), Vector3.ZERO, m.screen_green)
+	_sign(root, "DIA 214\nSIN NOTICIAS DE CASA", Vector3(1.15, 0.3, 2.6), Vector3(0, -PI / 2, 0), 16, Color(0.3, 1.0, 0.5))
+	_ring(root, Vector3(0.6, 0.5, 2.3), 0.12, 0.15, m.dark)
 
 
 # ---------------------------------------------------------------- piezas del interior
 
 ## Un panel (como los "racks" de la estación real) en una de las cuatro paredes.
-func _rack(root: Node3D, side: Vector3, z: float, kind: String) -> void:
+func _rack(root: Node3D, side: Vector3, z: float, kind: String, code: String) -> void:
 	var holder := Node3D.new()
 	holder.position = Vector3(0, 0, z)
 	holder.basis = Basis(Vector3.BACK, Vector3.UP.signed_angle_to(side, Vector3.BACK))  # gira el panel hacia su pared
 	root.add_child(holder)
 	var depth := 0.3
 	var face := RACK
-	# El panel base (con colisión).
-	var base_mat: StandardMaterial3D = m_white if rng.randf() < 0.7 else m_cream
-	_box(holder, Vector3(1.0, depth, 0.95), Vector3(0, face + depth / 2.0, 0), Vector3.ZERO, base_mat, true)
-	# Detalles en la cara del panel, al azar.
-	var roll := rng.randf()
 	var y := face - 0.01
+	if kind == "invernadero":
+		# Bandejas de plantas en vez de paneles.
+		_box(holder, Vector3(1.0, depth, 0.95), Vector3(0, face + depth / 2.0, 0), Vector3.ZERO, m.metal, true)
+		for i in 5:
+			var leaf := _box(holder, Vector3(0.22, 0.02, 0.14), Vector3(rng.randf_range(-0.35, 0.35), y - rng.randf_range(0.05, 0.2), rng.randf_range(-0.35, 0.35)), Vector3(rng.randf_range(-0.6, 0.6), rng.randf() * TAU, rng.randf_range(-0.6, 0.6)), m.leaf)
+		if rng.randf() < 0.4:
+			_sphere(holder, 0.04, Vector3(rng.randf_range(-0.3, 0.3), y - 0.15, rng.randf_range(-0.3, 0.3)), m.red)
+		return
+	var base_mat: Material = m.panel if rng.randf() < 0.7 else m.panel2
+	_box(holder, Vector3(1.0, depth, 0.95), Vector3(0, face + depth / 2.0, 0), Vector3.ZERO, base_mat, true)
+	_sign(holder, code, Vector3(0.38, y - 0.005, -0.38), Vector3(PI / 2, 0, PI), 12, Color(0.3, 0.3, 0.35))
+	var roll := rng.randf()
 	if kind == "esclusa":
 		roll = 0.95
-	if roll < 0.25:  # pantalla
-		_box(holder, Vector3(0.45, 0.02, 0.3), Vector3(rng.randf_range(-0.15, 0.15), y, 0), Vector3.ZERO, m_dark)
-		_box(holder, Vector3(0.4, 0.02, 0.25), Vector3(0, y - 0.005, 0), Vector3.ZERO, m_screen if rng.randf() < 0.6 else m_screen_green)
-	elif roll < 0.5:  # casillero con manija
-		_box(holder, Vector3(0.85, 0.01, 0.01), Vector3(0, y, -0.2), Vector3.ZERO, m_dark)
-		_box(holder, Vector3(0.85, 0.01, 0.01), Vector3(0, y, 0.2), Vector3.ZERO, m_dark)
-		_box(holder, Vector3(0.25, 0.04, 0.04), Vector3(0, y - 0.02, 0), Vector3.ZERO, m_rail if rng.randf() < 0.5 else m_blue)
-	elif roll < 0.7:  # rejilla de ventilación
-		for i in 6:
-			_box(holder, Vector3(0.6, 0.015, 0.025), Vector3(0, y, -0.2 + i * 0.08), Vector3.ZERO, m_dark)
+	elif kind == "almacen":
+		roll = 0.6 + roll * 0.3
+	if roll < 0.22:  # pantalla
+		_box(holder, Vector3(0.45, 0.02, 0.3), Vector3(0, y, 0), Vector3.ZERO, m.dark)
+		_box(holder, Vector3(0.4, 0.02, 0.25), Vector3(0, y - 0.005, 0), m.screen_blue if rng.randf() < 0.5 else m.screen_green)
+	elif roll < 0.45:  # casillero con manija
+		_box(holder, Vector3(0.85, 0.01, 0.01), Vector3(0, y, -0.2), Vector3.ZERO, m.dark)
+		_box(holder, Vector3(0.85, 0.01, 0.01), Vector3(0, y, 0.2), Vector3.ZERO, m.dark)
+		_box(holder, Vector3(0.25, 0.04, 0.04), Vector3(0, y - 0.02, 0), Vector3.ZERO, m.rail if rng.randf() < 0.5 else m.blue)
+	elif roll < 0.6:  # rejilla de ventilación
+		_box(holder, Vector3(0.6, 0.02, 0.5), Vector3(0, y, 0), Vector3.ZERO, m.vent)
 	elif roll < 0.88:  # bolsas de carga amarradas
 		for i in rng.randi_range(1, 3):
-			_box(holder, Vector3(rng.randf_range(0.25, 0.45), rng.randf_range(0.15, 0.25), rng.randf_range(0.25, 0.4)), Vector3(-0.3 + i * 0.3, y - 0.1, rng.randf_range(-0.2, 0.2)), Vector3(0, rng.randf_range(-0.2, 0.2), 0), m_bag, true)
-		_box(holder, Vector3(0.9, 0.01, 0.03), Vector3(0, y - 0.21, 0), Vector3.ZERO, m_dark)
+			_box(holder, Vector3(rng.randf_range(0.25, 0.4), rng.randf_range(0.15, 0.25), rng.randf_range(0.25, 0.4)), Vector3(-0.3 + i * 0.3, y - 0.1, rng.randf_range(-0.2, 0.2)), Vector3(0, rng.randf_range(-0.2, 0.2), 0), m.fabric, true)
+		_box(holder, Vector3(0.9, 0.01, 0.03), Vector3(0, y - 0.21, 0), Vector3.ZERO, m.dark)
 	else:  # tablero de botones
 		for i in 4:
 			for j in 2:
-				var mat: StandardMaterial3D = [m_red, m_rail, m_blue, m_grey][rng.randi() % 4]
-				_box(holder, Vector3(0.06, 0.03, 0.06), Vector3(-0.27 + i * 0.18, y - 0.01, -0.1 + j * 0.2), Vector3.ZERO, mat)
-	# Tornillos en las esquinas.
-	for cx in [-0.45, 0.45]:
-		for cz in [-0.42, 0.42]:
-			_box(holder, Vector3(0.03, 0.01, 0.03), Vector3(cx, y, cz), Vector3.ZERO, m_grey)
+				_box(holder, Vector3(0.06, 0.03, 0.06), Vector3(-0.27 + i * 0.18, y - 0.01, -0.1 + j * 0.2), Vector3.ZERO, [m.red, m.rail, m.blue, m.metal][rng.randi() % 4])
+	# De vez en cuando, una calcomanía o una nota de la tripulación.
+	if rng.randf() < 0.12:
+		_box(holder, Vector3(0.1, 0.005, 0.1), Vector3(-0.3, y - 0.012, 0.25), Vector3(0, rng.randf_range(-0.4, 0.4), 0), m.note)
 
 
 ## Donde hay ventana, en vez de panel ponemos un marco que deja ver hacia afuera.
 func _window_frame_panels(root: Node3D, z: float) -> void:
 	for side in [-1.0, 1.0]:
 		for dz in [-0.41, 0.41]:
-			_box(root, Vector3(0.3, 1.0, 0.16), Vector3(side * (RACK + 0.15), 0, z + dz), Vector3.ZERO, m_white, true)
+			_box(root, Vector3(0.3, 1.0, 0.16), Vector3(side * (RACK + 0.15), 0, z + dz), Vector3.ZERO, m.panel, true)
 		for dy in [-0.42, 0.42]:
-			_box(root, Vector3(0.3, 0.16, 0.56), Vector3(side * (RACK + 0.15), dy, z), Vector3.ZERO, m_white, true)
+			_box(root, Vector3(0.3, 0.16, 0.56), Vector3(side * (RACK + 0.15), dy, z), Vector3.ZERO, m.panel, true)
 
 
 ## Esquinas en diagonal: hacen que el pasillo sea octagonal. Algunas llevan tira de luz.
-func _corners(root: Node3D, z0: float, z1: float) -> void:
+func _corners(root: Node3D, z0: float, z1: float, kind: String) -> void:
 	var length := z1 - z0
+	var strip: Material = m.strip_pink if kind == "invernadero" else m.strip
 	for i in 4:
 		var a := PI / 4 + i * PI / 2
 		var p := Vector3(cos(a), sin(a), 0) * 1.32
-		_box(root, Vector3(0.95, 0.05, length), Vector3(p.x, p.y, (z0 + z1) / 2.0), Vector3(0, 0, a - PI / 2), m_white, true)
+		_box(root, Vector3(0.95, 0.05, length), Vector3(p.x, p.y, (z0 + z1) / 2.0), Vector3(0, 0, a - PI / 2), m.panel2, true)
 		if i % 2 == 0:
 			var lp := Vector3(cos(a), sin(a), 0) * 1.29
-			_box(root, Vector3(0.12, 0.02, length - 0.4), Vector3(lp.x, lp.y, (z0 + z1) / 2.0), Vector3(0, 0, a - PI / 2), m_strip)
+			_box(root, Vector3(0.12, 0.02, length - 0.4), Vector3(lp.x, lp.y, (z0 + z1) / 2.0), Vector3(0, 0, a - PI / 2), strip)
 
 
 ## Barandales amarillos a lo largo del módulo, en los paneles de arriba y abajo.
 func _rails(root: Node3D, z0: float, z1: float) -> void:
 	for y in [RACK - 0.08, -(RACK - 0.08)]:
 		for x in [-0.35, 0.35]:
-			_cyl(root, 0.022, z1 - z0 - 0.3, Vector3(x, y, (z0 + z1) / 2.0), Vector3(PI / 2, 0, 0), m_rail)
+			_cyl(root, 0.022, z1 - z0 - 0.3, Vector3(x, y, (z0 + z1) / 2.0), Vector3(PI / 2, 0, 0), m.rail)
 			var z := z0 + 0.3
 			while z < z1 - 0.2:
-				_cyl(root, 0.015, 0.08, Vector3(x, y + signf(y) * 0.04, z), Vector3.ZERO, m_grey)
+				_cyl(root, 0.015, 0.08, Vector3(x, y + signf(y) * 0.04, z), Vector3.ZERO, m.metal)
 				z += 1.2
+
+
+## Marco de escotilla: un aro gris con franjas amarillas y negras.
+func _hatch_frame(root: Node3D, z: float) -> void:
+	_ring(root, Vector3(0, 0, z), 1.42, 1.6, m.metal)
+	_ring(root, Vector3(0, 0, z + 0.12), 1.38, 1.5, m.stripes)
 
 
 func _porthole(root: Node3D, xf: Transform3D, side: Vector3, z: float, r: float) -> void:
 	var hole := CSGCylinder3D.new()
 	hole.radius = r
 	hole.height = 1.0
-	hole.sides = 32
+	hole.sides = 10  # ventanas de pocos lados, como en los juegos viejos
+	hole.material = m.metal
 	hole.transform = xf * Transform3D(Basis(Vector3.BACK, PI / 2), side * 1.75 + Vector3(0, 0, z))
 	holes.add_child(hole)
-	var glass := _cyl(root, r + 0.02, 0.02, side * 1.7 + Vector3(0, 0, z), Vector3(0, 0, PI / 2), m_glass)
-	var body := StaticBody3D.new()
-	var shape := CollisionShape3D.new()
-	var cs := CylinderShape3D.new()
-	cs.radius = r + 0.02
-	cs.height = 0.05
-	shape.shape = cs
-	body.add_child(shape)
-	glass.add_child(body)
-	var frame := _ring(root, side * 1.6 + Vector3(0, 0, z), r, r + 0.08, m_grey)
+	var glass := _cyl(root, r + 0.02, 0.02, side * 1.7 + Vector3(0, 0, z), Vector3(0, 0, PI / 2), m.glass)
+	_static_cylinder(glass, r + 0.02, 0.05)
+	var frame := _ring(root, side * 1.6 + Vector3(0, 0, z), r, r + 0.08, m.metal)
 	frame.rotation = Vector3(0, 0, PI / 2)
 
 
@@ -401,89 +510,167 @@ func _end_window(root: Node3D, xf: Transform3D, length: float, r: float) -> void
 	var hole := CSGCylinder3D.new()
 	hole.radius = r
 	hole.height = 1.0
-	hole.sides = 32
+	hole.sides = 10
+	hole.material = m.metal
 	hole.transform = xf * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0, length + 0.15))
 	holes.add_child(hole)
-	var glass := _cyl(root, r + 0.02, 0.02, Vector3(0, 0, length + 0.15), Vector3(PI / 2, 0, 0), m_glass)
-	var body := StaticBody3D.new()
-	var shape := CollisionShape3D.new()
-	var cs := CylinderShape3D.new()
-	cs.radius = r + 0.02
-	cs.height = 0.05
-	shape.shape = cs
-	body.add_child(shape)
-	glass.add_child(body)
-	_ring(root, Vector3(0, 0, length - 0.02), r, r + 0.1, m_grey).rotation = Vector3(PI / 2, 0, 0)
+	var glass := _cyl(root, r + 0.02, 0.02, Vector3(0, 0, length + 0.15), Vector3(PI / 2, 0, 0), m.glass)
+	_static_cylinder(glass, r + 0.02, 0.05)
+	_ring(root, Vector3(0, 0, length - 0.02), r, r + 0.1, m.metal).rotation = Vector3(PI / 2, 0, 0)
 
 
-func _floating_bag(pos: Vector3, spin: Vector3) -> void:
+# ---------------------------------------------------------------- cosas que flotan
+
+func _floating_bag(pos: Vector3, spin: Vector3) -> RigidBody3D:
+	var b := _rigid(pos, spin, 2.0, Vector3(0.5, 0.32, 0.35))
+	_box(b, Vector3(0.5, 0.32, 0.35), Vector3.ZERO, Vector3.ZERO, m.fabric)
+	_box(b, Vector3(0.52, 0.04, 0.05), Vector3(0, 0.1, 0), Vector3.ZERO, m.dark)
+	return b
+
+
+func _floating_tablet(pos: Vector3) -> void:
+	var b := _rigid(pos, Vector3(0.15, 0.3, 0.05), 0.5, Vector3(0.3, 0.03, 0.2))
+	_box(b, Vector3(0.3, 0.02, 0.2), Vector3.ZERO, Vector3.ZERO, m.dark)
+	_box(b, Vector3(0.26, 0.005, 0.16), Vector3(0, 0.012, 0), Vector3.ZERO, m.screen_blue)
+
+
+func _floating_food(pos: Vector3) -> void:
+	var b := _rigid(pos, Vector3(rng.randf(), rng.randf(), rng.randf()) * 0.5, 0.2, Vector3(0.1, 0.14, 0.03))
+	_box(b, Vector3(0.1, 0.14, 0.03), Vector3.ZERO, Vector3.ZERO, [m.food_a, m.food_b][rng.randi() % 2])
+
+
+## Un patito de hule. Alguien lo trajo de casa.
+func _floating_duck(pos: Vector3) -> void:
+	var b := _rigid(pos, Vector3(0.1, 0.25, 0.05), 0.2, Vector3(0.2, 0.2, 0.25))
+	var duck := _sphere(b, 0.09, Vector3(0, -0.02, 0), m.rail)
+	duck.scale = Vector3(1, 0.8, 1.3)
+	_sphere(b, 0.055, Vector3(0, 0.08, 0.07), m.rail)
+	_box(b, Vector3(0.05, 0.02, 0.05), Vector3(0, 0.07, 0.13), Vector3.ZERO, m.beak)
+	_box(b, Vector3(0.015, 0.015, 0.015), Vector3(0.03, 0.1, 0.11), Vector3.ZERO, m.dark)
+	_box(b, Vector3(0.015, 0.015, 0.015), Vector3(-0.03, 0.1, 0.11), Vector3.ZERO, m.dark)
+
+
+func _rigid(pos: Vector3, spin: Vector3, mass: float, size: Vector3) -> RigidBody3D:
 	var b := RigidBody3D.new()
 	b.gravity_scale = 0.0
 	b.position = pos
 	b.angular_velocity = spin
-	b.mass = 2.0
-	_box(b, Vector3(0.5, 0.32, 0.35), Vector3.ZERO, Vector3.ZERO, m_bag)
-	_box(b, Vector3(0.52, 0.04, 0.05), Vector3(0, 0.1, 0), Vector3.ZERO, m_dark)
+	b.mass = mass
 	var shape := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(0.5, 0.32, 0.35)
+	bs.size = size
 	shape.shape = bs
 	b.add_child(shape)
-	_place_dynamic(b)
-
-
-func _floating_tablet(pos: Vector3) -> void:
-	var b := RigidBody3D.new()
-	b.gravity_scale = 0.0
-	b.position = pos
-	b.angular_velocity = Vector3(0.15, 0.3, 0.05)
-	b.mass = 0.5
-	_box(b, Vector3(0.3, 0.02, 0.2), Vector3.ZERO, Vector3.ZERO, m_dark)
-	_box(b, Vector3(0.26, 0.005, 0.16), Vector3(0, 0.012, 0), Vector3.ZERO, m_screen)
-	var shape := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = Vector3(0.3, 0.03, 0.2)
-	shape.shape = bs
-	b.add_child(shape)
-	_place_dynamic(b)
-
-
-func _place_dynamic(b: RigidBody3D) -> void:
-	# Las cosas sueltas se quedan quietas en el editor y flotan al jugar.
-	b.freeze = Engine.is_editor_hint()
+	b.freeze = Engine.is_editor_hint()  # quietas en el editor, flotan al jugar
 	add_child(b)
+	return b
 
 
 # ---------------------------------------------------------------- ayudantes
 
-func _csg_tube(parent: Node, r: float, z0: float, z1: float, xf: Transform3D) -> void:
+func _make_materials() -> void:
+	m.panel = _psx("panel_blanco", Color.WHITE, 1.0)
+	m.panel2 = _psx("panel_crema", Color.WHITE, 1.0)
+	m.wall = _psx("pared_acolchada", Color.WHITE, 1.0, Color.BLACK, 0.0, false, Vector2(16, 6))
+	m.hull = _psx("casco", Color.WHITE, 1.0, Color.BLACK, 0.0, false, Vector2(12, 4))
+	m.vent = _psx("rejilla", Color.WHITE, 0.6)
+	m.stripes = _psx("franjas", Color.WHITE, 0.4)
+	m.metal = _psx("metal", Color.WHITE, 0.5)
+	m.dark = _psx("metal", Color(0.25, 0.26, 0.3), 0.5)
+	m.rail = _psx("metal", Color(1.6, 1.2, 0.2), 0.5)
+	m.red = _psx("metal", Color(1.4, 0.3, 0.25), 0.5)
+	m.blue = _psx("metal", Color(0.4, 0.6, 1.3), 0.5)
+	m.beak = _psx("metal", Color(1.8, 0.8, 0.2), 0.5)
+	m.fabric = _psx("tela", Color.WHITE, 0.5)
+	m.fabric_white = _psx("tela", Color(1.2, 1.2, 1.25), 0.5, Color.BLACK, 0.0, false)
+	m.bag_blue = _psx("saco_azul", Color.WHITE, 1.0, Color.BLACK, 0.0, false, Vector2(2, 2))
+	m.bag_red = _psx("saco_rojo", Color.WHITE, 1.0, Color.BLACK, 0.0, false, Vector2(2, 2))
+	m.leaf = _psx("hoja", Color.WHITE, 0.25)
+	m.photo = _psx("foto", Color.WHITE, 0.16)
+	m.note = _psx("", Color(1.0, 0.92, 0.45), 1.0)
+	m.tape = _psx("", Color(0.85, 0.85, 0.8), 1.0)
+	m.food_a = _psx("tela", Color(1.2, 0.5, 0.3), 0.15)
+	m.food_b = _psx("tela", Color(0.5, 0.9, 0.5), 0.15)
+	m.screen_green = _psx("pantalla_verde", Color.WHITE, 0.4, Color(0.6, 1.0, 0.7), 2.0)
+	m.screen_blue = _psx("pantalla_azul", Color.WHITE, 0.4, Color(0.6, 0.8, 1.0), 2.0)
+	m.map = _psx("mapa", Color.WHITE, 0.7, Color(0.6, 0.9, 1.0), 2.0)
+	m.strip = _psx("", Color(1, 1, 1), 1.0, Color(1.0, 0.95, 0.85), 0.45)
+	m.strip_pink = _psx("", Color(1, 1, 1), 1.0, Color(1.0, 0.4, 0.9), 0.6)
+	m.lamp = _psx("", Color(1, 1, 1), 1.0, Color(1.0, 0.8, 0.5), 1.5)
+	m.oven = _psx("rejilla", Color.WHITE, 0.3, Color(1.0, 0.5, 0.2), 1.0)
+	m.red_light = _psx("", Color(1, 1, 1), 1.0, Color(1.0, 0.1, 0.05), 3.0)
+	m.visor = _psx("", Color(0.6, 0.45, 0.2), 1.0, Color(0.9, 0.6, 0.2), 0.3)
+	var glass := StandardMaterial3D.new()
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color = Color(0.6, 0.75, 0.9, 0.08)
+	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.glass = glass
+
+
+func _psx(tex: String, color: Color, uv_scale: float, glow := Color.BLACK, glow_energy := 0.0, box_mapping := true, repeat := Vector2.ONE) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/psx.gdshader")
+	if tex != "":
+		mat.set_shader_parameter("textura", load("res://texturas/%s.png" % tex))
+	mat.set_shader_parameter("color", color)
+	mat.set_shader_parameter("escala_uv", uv_scale)
+	mat.set_shader_parameter("usa_caja", box_mapping)
+	mat.set_shader_parameter("repetir", repeat)
+	mat.set_shader_parameter("brillo", glow)
+	mat.set_shader_parameter("intensidad_brillo", glow_energy)
+	return mat
+
+
+func _sign(parent: Node, text: String, pos: Vector3, rot: Vector3, size: int, color: Color) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font = FONT
+	l.font_size = size
+	l.pixel_size = 0.004
+	l.outline_size = 0
+	l.modulate = color
+	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	l.position = pos
+	l.rotation = rot
+	parent.add_child(l)
+	return l
+
+
+func _csg_tube(parent: Node, r: float, z0: float, z1: float, xf: Transform3D, mat: Material) -> void:
 	var c := CSGCylinder3D.new()
 	c.radius = r
 	c.height = z1 - z0
-	c.sides = 32
+	c.sides = 16  # tubos de pocos lados: estilo PS1
+	c.material = mat
 	c.transform = xf * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0, (z0 + z1) / 2.0))
 	parent.add_child(c)
 
 
-func _csg_sphere(parent: Node, r: float, pos: Vector3) -> void:
+func _csg_sphere(parent: Node, r: float, pos: Vector3, mat: Material) -> void:
 	var s := CSGSphere3D.new()
 	s.radius = r
-	s.radial_segments = 48
-	s.rings = 24
+	s.radial_segments = 16
+	s.rings = 10
 	s.smooth_faces = false
+	s.material = mat
 	s.position = pos
 	parent.add_child(s)
 
 
-func _box(parent: Node, size: Vector3, pos: Vector3, rot: Vector3, mat: Material, collide := false) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
+func _box(parent: Node, size: Vector3, pos: Vector3, rot: Variant, mat: Variant = null, collide := false) -> MeshInstance3D:
+	# Se puede llamar sin rotación: _box(padre, tamaño, posición, material)
+	if rot is Material:
+		mat = rot
+		rot = Vector3.ZERO
+	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
-	m.mesh = bm
-	m.position = pos
-	m.rotation = rot
-	m.material_override = mat
-	parent.add_child(m)
+	mi.mesh = bm
+	mi.position = pos
+	mi.rotation = rot
+	mi.material_override = mat
+	parent.add_child(mi)
 	if collide:
 		var body := StaticBody3D.new()
 		var shape := CollisionShape3D.new()
@@ -491,63 +678,80 @@ func _box(parent: Node, size: Vector3, pos: Vector3, rot: Vector3, mat: Material
 		bs.size = size
 		shape.shape = bs
 		body.add_child(shape)
-		m.add_child(body)
-	return m
+		mi.add_child(body)
+	return mi
+
+
+func _static_cylinder(parent: Node, r: float, h: float) -> void:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var cs := CylinderShape3D.new()
+	cs.radius = r
+	cs.height = h
+	shape.shape = cs
+	body.add_child(shape)
+	parent.add_child(body)
 
 
 func _cyl(parent: Node, r: float, h: float, pos: Vector3, rot: Vector3, mat: Material) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
+	var mi := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = r
 	cm.bottom_radius = r
 	cm.height = h
-	cm.radial_segments = 24
-	m.mesh = cm
-	m.position = pos
-	m.rotation = rot
-	m.material_override = mat
-	parent.add_child(m)
-	return m
+	cm.radial_segments = 8
+	cm.rings = 1
+	mi.mesh = cm
+	mi.position = pos
+	mi.rotation = rot
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
 
 
 func _sphere(parent: Node, r: float, pos: Vector3, mat: Material) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
+	var mi := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = r
 	sm.height = r * 2.0
-	m.mesh = sm
-	m.position = pos
-	m.material_override = mat
-	parent.add_child(m)
-	return m
+	sm.radial_segments = 8
+	sm.rings = 4
+	mi.mesh = sm
+	mi.position = pos
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
 
 
 func _capsule(parent: Node, r: float, h: float, pos: Vector3, rot: Vector3, mat: Material) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
+	var mi := MeshInstance3D.new()
 	var cm := CapsuleMesh.new()
 	cm.radius = r
 	cm.height = h
-	m.mesh = cm
-	m.position = pos
-	m.rotation = rot
-	m.material_override = mat
-	parent.add_child(m)
-	return m
+	cm.radial_segments = 8
+	cm.rings = 2
+	mi.mesh = cm
+	mi.position = pos
+	mi.rotation = rot
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
 
 
 ## Un aro (de frente apunta hacia Z del módulo).
 func _ring(parent: Node, pos: Vector3, r_in: float, r_out: float, mat: Material) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
+	var mi := MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = r_in
 	tm.outer_radius = r_out
-	tm.rings = 48
-	m.mesh = tm
-	m.position = pos
-	m.rotation = Vector3(PI / 2, 0, 0)
-	m.material_override = mat
-	parent.add_child(m)
-	return m
+	tm.rings = 16
+	tm.ring_segments = 6
+	mi.mesh = tm
+	mi.position = pos
+	mi.rotation = Vector3(PI / 2, 0, 0)
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
 
 
 func _light(parent: Node, pos: Vector3, color: Color, energy: float, light_range: float) -> OmniLight3D:
@@ -556,9 +760,8 @@ func _light(parent: Node, pos: Vector3, color: Color, energy: float, light_range
 	l.light_color = color
 	l.light_energy = energy
 	l.omni_range = light_range
-	l.omni_attenuation = 1.5
+	l.omni_attenuation = 1.2
 	parent.add_child(l)
-	lights.append(l)
 	return l
 
 
@@ -568,30 +771,3 @@ func _basis_y_to(d: Vector3) -> Basis:
 	if axis.length() < 0.001:
 		return Basis() if d.y > 0 else Basis(Vector3.RIGHT, PI)
 	return Basis(axis.normalized(), Vector3.UP.angle_to(d))
-
-
-func _mat(color: Color, rough: float, metal := 0.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = rough
-	m.metallic = metal
-	return m
-
-
-func _glow(color: Color, energy: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color * 0.3
-	m.emission_enabled = true
-	m.emission = color
-	m.emission_energy_multiplier = energy
-	return m
-
-
-func _glass() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.6, 0.75, 0.9, 0.06)
-	m.roughness = 0.1
-	m.metallic_specular = 0.3
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m

@@ -2,7 +2,11 @@
 
 Estás dentro de una pequeña estación espacial sin gravedad. Si te impulsas, sigues flotando hasta chocar con algo o agarrarte de cualquier superficie. Por las ventanas se ve un planeta gigante.
 
-**La estación:** un nodo central redondo y cuatro módulos: el **Laboratorio** (largo, con pantallas y una ventana al fondo), la **Habitación** (donde empiezas, con sacos de dormir), la **Cúpula** (domo de ventanas para ver el planeta) y la **Esclusa** (la compuerta para salir al espacio; por ahora está cerrada).
+**La estación** (estilo PlayStation 1): dos nodos redondos y nueve módulos.
+- Nodo 1: **HAB** (dormitorio, donde empiezas), **LAB-1** (laboratorio que lleva al Nodo 2), **COCINA** (hacia arriba) y **ESCLUSA** (cerrada por ahora).
+- Nodo 2: **CUPULA** (para ver el planeta), **INVERNADERO** (luz rosa y plantas), **ALMACEN**, **GIMNASIO** (hacia abajo) y **COMMS** (hacia arriba).
+
+**Estilo PS1:** el juego se dibuja a 384×216 y se agranda, los vértices tiemblan un poco, las texturas son pixel art y la pantalla tiene pocos colores con tramado. Todo eso está en `shaders/psx.gdshader` y `shaders/post_ps1.gdshader`.
 
 ## Cómo abrirlo
 
@@ -20,15 +24,18 @@ Estás dentro de una pequeña estación espacial sin gravedad. Si te impulsas, s
 | Agarrarte | Mantén **clic derecho** cuando la mano abierta se vea clara (cualquier pared, techo, piso o barra cercana). La mano se cierra, no frenas en seco y te vas jalando hasta tener el brazo a su largo normal |
 | Jalarte / impulsarte | Sin soltar el clic, mueve el ratón: tu cuerpo se mueve alrededor de la mano. Haz un jalón rápido y suelta para salir volando con esa velocidad (jalón hacia abajo = sales hacia arriba) |
 | Soltarte | Suelta el clic derecho. Si estabas quieto, te quedas flotando |
+| Acercarte / alejarte de tu mano | **Rueda del ratón** mientras estás agarrado (arriba = más cerca, abajo = más lejos) |
+| Mostrar / ocultar la ayuda | F1 |
 | Propulsor de emergencia | **Espacio** (Shift + Espacio para ir hacia atrás). Se recarga al agarrarte |
 | Liberar el ratón | Esc (haz clic en la ventana para volver) |
 
 ## Archivos
 
-- `main.tscn`: la escena principal: sol, planeta, cielo, estación y jugador.
-- `station.gd`: construye la estación con código (módulos, ventanas, paneles, luces). En `_build_station()` puedes cambiar el largo de cada módulo o dónde van sus ventanas.
-- `shaders/`: el cielo con estrellas y el planeta gaseoso.
+- `main.tscn`: la escena principal: sol, planeta, cielo, filtro PS1, estación y jugador.
+- `station.gd`: construye la estación con código. En `_build_station()` cada línea `_module(...)` es un módulo: puedes cambiar su largo, ventanas o agregar más.
+- `texturas/`: texturas pixel art de 32×32 (puedes editarlas en cualquier programa de dibujo).
+- `shaders/`: el estilo PS1, el cielo con estrellas y el planeta.
 - `player.tscn` / `player.gd`: el astronauta y toda la lógica de gravedad cero.
-- `ui/`: los dibujos de la mano.
+- `ui/`: los dibujos de la mano y la fuente retro VT323 (licencia libre OFL, en `ui/fuente/OFL.txt`).
 
 Los números del movimiento (largo del brazo, balanceo, propulsor, rebote) se pueden cambiar seleccionando el nodo **Jugador** y mirando el panel *Inspector*.

@@ -4,10 +4,14 @@ extends CharacterBody3D
 ## Todo con el clic derecho: mantén para agarrarte; mientras estás agarrado, el ratón
 ## te mueve alrededor del punto agarrado (te jalas con el brazo). Al soltar sales con
 ## la velocidad que llevabas: un jalón rápido hacia abajo y soltar te lanza hacia arriba.
+## Con la rueda del ratón decides qué tan cerca o lejos quedas de tu mano.
 
 @export var mouse_sensitivity := 0.003
 @export var roll_speed := 1.5          # giro con Q / E (radianes por segundo)
-@export var arm_length := 1.4          # largo del brazo: si te agarras desde más lejos, te jalas hasta aquí
+@export var arm_length := 1.4          # distancia inicial a la mano: si te agarras desde más lejos, te jalas hasta aquí
+@export var min_reach := 0.5           # lo más cerca que te puedes pegar con la rueda del ratón
+@export var max_reach := 2.0           # lo más lejos que puedes estirarte con la rueda del ratón
+@export var wheel_step := 0.15         # cuánto cambia la distancia con cada "clic" de la rueda
 @export var pull_in_speed := 1.5       # qué tan rápido te jalas hasta el largo del brazo (m/s)
 @export_range(0.0, 1.0) var swing_amount := 0.8  # cuánto se mueve tu cuerpo alrededor de la mano al mover el ratón
 @export var grip_absorb := 4.0         # qué tan rápido absorbe el brazo tu inercia al agarrarte (más = más brusco)
@@ -21,6 +25,7 @@ var holding := false
 var grip_point := Vector3.ZERO         # el punto de la nave que tienes agarrado
 var hold_target := Vector3.ZERO        # dónde quiere tenerte el brazo
 var carry := Vector3.ZERO              # la inercia que traías al agarrarte, que el brazo va absorbiendo
+var reach := arm_length                # la distancia a la mano que elegiste con la rueda
 
 const OPEN_HAND := preload("res://ui/mano_abierta.svg")
 const CLOSED_HAND := preload("res://ui/mano_cerrada.svg")
@@ -39,13 +44,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var before := global_basis
 		# En el espacio no hay "arriba": giramos sobre nuestros propios ejes.
-		rotate_object_local(Vector3.UP, -event.relative.x * mouse_sensitivity)
-		rotate_object_local(Vector3.RIGHT, -event.relative.y * mouse_sensitivity)
+		# screen_relative: el movimiento real del ratón, sin importar la resolución baja del juego.
+		rotate_object_local(Vector3.UP, -event.screen_relative.x * mouse_sensitivity)
+		rotate_object_local(Vector3.RIGHT, -event.screen_relative.y * mouse_sensitivity)
 		if holding:
 			# Agarrado, giras alrededor de tu mano y no de tu cabeza: el cuerpo se balancea
 			# alrededor del punto agarrado (mirar abajo = tu cuerpo sube por encima).
 			var offset := hold_target - grip_point
 			hold_target = grip_point + offset.lerp((global_basis * before.inverse()) * offset, swing_amount)
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		# Rueda hacia arriba = te jalas hacia la mano; hacia abajo = te alejas.
+		var step := -wheel_step if event.button_index == MOUSE_BUTTON_WHEEL_UP else wheel_step
+		reach = clampf(reach + step, min_reach, max_reach)
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_F1:
+		$HUD/Ayuda.visible = not $HUD/Ayuda.visible
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -73,8 +85,8 @@ func _physics_process(delta: float) -> void:
 		# No frenas en seco: sigues un poco con tu inercia mientras el brazo la absorbe.
 		carry *= exp(-grip_absorb * delta)
 		var offset := hold_target + carry * delta - grip_point
-		# Si te agarraste desde lejos, te vas jalando hasta tener el brazo a su largo normal.
-		offset = offset.normalized() * maxf(move_toward(offset.length(), arm_length, pull_in_speed * delta), 0.2)
+		# Te vas jalando (o empujando) poco a poco hasta la distancia que elegiste.
+		offset = offset.normalized() * maxf(move_toward(offset.length(), reach, pull_in_speed * delta), 0.2)
 		hold_target = grip_point + offset
 		# El brazo te lleva a donde lo mueves; suavizado para que soltarte después de un jalón se sienta parejo.
 		velocity = velocity.lerp(((hold_target - global_position) / delta).limit_length(max_release_speed), 0.5)
@@ -115,4 +127,4 @@ func _update_hud() -> void:
 		hand.modulate.a = 1.0 if _surface_in_reach() else 0.25  # transparente: no hay nada a tu alcance
 	hand.position = hand_at - hand.size / 2.0
 
-	hud.text = "Velocidad: %.1f m/s\nPropulsor: %d%%" % [velocity.length(), int(fuel / max_fuel * 100.0)]
+	hud.text = "VEL %.1f m/s\nPROP %d%%\nBRAZO %.1f m" % [velocity.length(), int(fuel / max_fuel * 100.0), reach]
