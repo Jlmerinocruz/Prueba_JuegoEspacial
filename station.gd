@@ -44,9 +44,10 @@ func _process(delta: float) -> void:
 	# La compuerta de la esclusa se abre sola cuando te acercas.
 	var player := get_tree().get_first_node_in_group("jugador") as Node3D
 	if door_pivot and player:
-		var center: Vector3 = door_pivot.get_child(0).global_position
-		var want := 1.0 if player.global_position.distance_to(center) < 2.6 else 0.0
-		door_open = move_toward(door_open, want, delta * 0.8)
+		# Centro del hueco (fijo): si usamos el centro de la puerta, se mueve al abrirse y la puerta se vuelve a cerrar.
+		var center: Vector3 = door_pivot.global_transform * Vector3(-1.1, 0, 0)
+		var want := 1.0 if player.global_position.distance_to(center) < 3.5 else 0.0
+		door_open = move_toward(door_open, want, delta * 1.2)
 		door_pivot.rotation.y = smoothstep(0.0, 1.0, door_open) * deg_to_rad(105.0)
 	for l in get_tree().get_nodes_in_group("luz_especial"):
 		if l.has_meta("pulse"):
@@ -117,7 +118,7 @@ func _build_station() -> void:
 
 func _node(label_text: String, pos: Vector3) -> void:
 	used_dirs[pos] = []
-	_csg_sphere(shells, NODE_R + 0.5, pos, m.hull)
+	_csg_sphere(shells, NODE_R + 0.5, pos, m.hidden)
 	_csg_sphere(interior, NODE_R, pos, m.wall)
 	var hub := Node3D.new()
 	hub.name = label_text.replace(" ", "")
@@ -141,7 +142,7 @@ func _module(label_text: String, from: Vector3, dir: Vector3, length: float, win
 
 	var capped := kind != "cupula" and not to_node
 	# Los tubos empiezan un poco dentro del nodo para que la unión quede bien sellada.
-	_csg_tube(shells, R_OUT, -0.6, length + (0.3 if capped else 0.0), xf, m.hull)
+	_csg_tube(shells, R_OUT, -0.6, length + (0.3 if capped else 0.0), xf, m.hidden)
 	_csg_tube(interior, R_IN, -0.6, length + (0.6 if to_node else 0.0), xf, m.wall)
 
 	# Marcos de escotilla en las puntas, con franjas de advertencia.
@@ -241,7 +242,7 @@ func _closed_hatches(nodes: Array) -> void:
 func _cupola(root: Node3D, xf: Transform3D, length: float) -> void:
 	# Domo con ventanas grandes, al final del módulo, mirando al planeta.
 	var c := xf * Vector3(0, 0, length)
-	_csg_sphere(shells, R_OUT, c, m.hull)
+	_csg_sphere(shells, R_OUT, c, m.hidden)
 	_csg_sphere(interior, R_IN, c, m.wall)
 	var dirs: Array[Vector3] = [Vector3(0, 0, 1)]
 	for i in 6:
@@ -312,7 +313,7 @@ func _airlock(root: Node3D, length: float) -> void:
 	door_pivot.name = "Bisagra"
 	door_pivot.position = Vector3(1.1, 0, length - 0.05)
 	root.add_child(door_pivot)
-	var door := AnimatableBody3D.new()
+	var door := StaticBody3D.new()  # AnimatableBody no seguía a la bisagra: su choque se quedaba en el hueco
 	door.name = "Compuerta"
 	door.position = Vector3(-1.1, 0, 0)
 	door_pivot.add_child(door)
@@ -698,6 +699,12 @@ func _make_materials() -> void:
 	m.panel2 = _psx("panel_crema", Color.WHITE, 1.0)
 	m.wall = _psx("pared_acolchada", Color.WHITE, 1.0, Color.BLACK, 0.0, false, Vector2(16, 6))
 	m.hull = _psx("casco", Color.WHITE, 1.0, Color.BLACK, 0.0, false, Vector2(12, 4))
+	# La cara de afuera del casco "de adentro" no se dibuja: la tapa la copia exterior.
+	# Si se dibujan las dos, tiemblan distinto (estilo PS1) y salen parpadeos negros.
+	var invisible := Shader.new()
+	invisible.code = "shader_type spatial;\nrender_mode unshaded;\nvoid fragment() { discard; }"
+	m.hidden = ShaderMaterial.new()
+	m.hidden.shader = invisible
 	m.vent = _psx("rejilla", Color.WHITE, 0.6)
 	m.stripes = _psx("franjas", Color.WHITE, 0.4)
 	m.metal = _psx("metal", Color.WHITE, 0.5)
