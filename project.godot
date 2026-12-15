@@ -1,0 +1,16 @@
+; Archivo de configuración del proyecto Godot.
+
+config_version=5
+
+[application]
+
+config/name="Juego Espacial - Prototipo Gravedad Cero"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7")
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+3d/default_gravity=0.0
+3d/default_linear_damp=0.0
+3d/default_angular_damp=0.0
