@@ -2,9 +2,9 @@
 shader_type spatial;
 render_mode specular_disabled;
 
-uniform vec3 color_claro : source_color = vec3(0.93, 0.88, 0.79);
-uniform vec3 color_oscuro : source_color = vec3(0.76, 0.55, 0.37);
-uniform vec3 color_mancha : source_color = vec3(0.74, 0.38, 0.26);
+uniform vec3 color_claro : source_color = vec3(0.86, 0.78, 0.64);
+uniform vec3 color_oscuro : source_color = vec3(0.58, 0.34, 0.18);
+uniform vec3 color_mancha : source_color = vec3(0.66, 0.24, 0.13);
 
 varying vec3 p;
 
@@ -51,8 +51,8 @@ void fragment() {
 	float sd = length((p - spot) * vec3(1.0, 2.2, 1.0));
 	col = mix(col, color_mancha, smoothstep(0.2, 0.1, sd + (n - 0.5) * 0.08));
 
-	ALBEDO = col * 0.75;
+	ALBEDO = col * 0.7;
 	ROUGHNESS = 1.0;
-	RIM = 0.7;
+	RIM = 0.15;
 	RIM_TINT = 0.2;
 }

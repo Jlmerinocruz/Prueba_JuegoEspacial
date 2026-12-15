@@ -18,6 +18,10 @@ var shells: CSGCombiner3D    # todo lo sólido del casco
 var interior: CSGCombiner3D  # el hueco por dentro (se resta del casco)
 var holes: CSGCombiner3D     # los huecos de las ventanas (también se restan)
 var details: Node3D          # todo lo que hay adentro
+var ext_shells: CSGCombiner3D  # copia del casco por fuera, iluminada por el planeta / sol
+var outside: Node3D          # paneles solares, antenas y demás cosas de afuera
+var door_pivot: Node3D       # bisagra de la compuerta de la esclusa
+var door_open := 0.0         # 0 = cerrada, 1 = abierta
 var used_dirs := {}          # qué salidas de cada nodo ya tienen módulo
 
 # Materiales estilo PS1 (ver shaders/psx.gdshader)
@@ -33,13 +37,24 @@ func _ready() -> void:
 	_build_station()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
 	var t := Time.get_ticks_msec() / 1000.0
+	# La compuerta de la esclusa se abre sola cuando te acercas.
+	var player := get_tree().get_first_node_in_group("jugador") as Node3D
+	if door_pivot and player:
+		var center: Vector3 = door_pivot.get_child(0).global_position
+		var want := 1.0 if player.global_position.distance_to(center) < 2.6 else 0.0
+		door_open = move_toward(door_open, want, delta * 0.8)
+		door_pivot.rotation.y = smoothstep(0.0, 1.0, door_open) * deg_to_rad(105.0)
 	for l in get_tree().get_nodes_in_group("luz_especial"):
 		if l.has_meta("pulse"):
-			l.light_energy = 0.35 + 0.3 * sin(t * 2.5)
+			l.light_energy = 0.35 + 0.3 * sin(t * (8.0 if door_open > 0.0 else 2.5))
+		elif l.has_meta("blink"):
+			var on := fmod(t + float(l.get_meta("blink")), 1.6) < 0.15
+			l.light_energy = 1.5 if on else 0.0
+			l.get_child(0).visible = on
 		elif l.has_meta("flicker"):
 			# Un foco viejo que falla de vez en cuando.
 			l.light_energy = 0.0 if fmod(t, 4.3) > 3.9 and fmod(t * 13.0, 1.0) > 0.4 else 0.55
@@ -61,6 +76,18 @@ func _build_station() -> void:
 	details = Node3D.new()
 	details.name = "Detalles"
 	add_child(details)
+	# El casco de afuera es una copia un poquito más grande que solo ilumina la luz del espacio
+	# (capa 2). Así la luz del planeta no se cuela por las paredes hacia adentro.
+	var ext := CSGCombiner3D.new()
+	ext.name = "CascoExterior"
+	ext.layers = 2
+	ext.material_override = m.hull
+	add_child(ext)
+	ext_shells = CSGCombiner3D.new()
+	ext.add_child(ext_shells)
+	outside = Node3D.new()
+	outside.name = "Exterior"
+	add_child(outside)
 
 	var n1 := Vector3.ZERO
 	var n2 := Vector3(0, 0, 1.8 + 8.0 + 1.8)
@@ -78,13 +105,19 @@ func _build_station() -> void:
 	_module("GIMNASIO", n2, Vector3.DOWN, 4.0, [2.0], "gimnasio")
 	_module("COMMS", n2, Vector3.UP, 3.5, [], "comms")
 	_closed_hatches([n1, n2])
+	_exterior(n1, n2)
+	# Los mismos huecos (ventanas, compuerta) se recortan también del casco de afuera.
+	var ext_holes := holes.duplicate()
+	ext.add_child(ext_holes)
+	for v in outside.find_children("*", "VisualInstance3D", true, false):
+		v.layers = 2
 
 
 # ---------------------------------------------------------------- nodos y módulos
 
 func _node(label_text: String, pos: Vector3) -> void:
 	used_dirs[pos] = []
-	_csg_sphere(shells, NODE_R + 0.4, pos, m.hull)
+	_csg_sphere(shells, NODE_R + 0.5, pos, m.hull)
 	_csg_sphere(interior, NODE_R, pos, m.wall)
 	var hub := Node3D.new()
 	hub.name = label_text.replace(" ", "")
@@ -107,8 +140,9 @@ func _module(label_text: String, from: Vector3, dir: Vector3, length: float, win
 	var xf := root.transform
 
 	var capped := kind != "cupula" and not to_node
-	_csg_tube(shells, R_OUT, 0.0, length + (0.3 if capped else 0.0), xf, m.hull)
-	_csg_tube(interior, R_IN, -1.0, length + (1.0 if to_node else 0.0), xf, m.wall)
+	# Los tubos empiezan un poco dentro del nodo para que la unión quede bien sellada.
+	_csg_tube(shells, R_OUT, -0.6, length + (0.3 if capped else 0.0), xf, m.hull)
+	_csg_tube(interior, R_IN, -0.6, length + (0.6 if to_node else 0.0), xf, m.wall)
 
 	# Marcos de escotilla en las puntas, con franjas de advertencia.
 	_hatch_frame(root, 0.35)
@@ -162,7 +196,7 @@ func _module(label_text: String, from: Vector3, dir: Vector3, length: float, win
 	var lz := 1.2
 	var count := 0
 	while lz < length - 0.3:
-		var l := _light(root, Vector3(0, 0.9, lz), light_color, 0.6, 4.0)
+		var l := _light(root, Vector3(0, 0.9, lz), light_color, 0.8, 4.0)
 		if kind == "almacen" and count == 1:
 			l.set_meta("flicker", true)
 			l.add_to_group("luz_especial")
@@ -265,11 +299,30 @@ func _cupola(root: Node3D, xf: Transform3D, length: float) -> void:
 
 
 func _airlock(root: Node3D, length: float) -> void:
-	# Compuerta redonda con volante y franjas de advertencia. Por ahora está cerrada.
-	var door := Node3D.new()
+	# Hueco en la tapa del módulo: la salida al espacio.
+	var hole := CSGCylinder3D.new()
+	hole.radius = 1.0
+	hole.height = 1.0
+	hole.sides = 12
+	hole.material = m.metal
+	hole.transform = root.transform * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0, length + 0.15))
+	holes.add_child(hole)
+	# Compuerta redonda con volante y franjas de advertencia. Gira hacia afuera sobre una bisagra.
+	door_pivot = Node3D.new()
+	door_pivot.name = "Bisagra"
+	door_pivot.position = Vector3(1.1, 0, length - 0.05)
+	root.add_child(door_pivot)
+	var door := AnimatableBody3D.new()
 	door.name = "Compuerta"
-	door.position = Vector3(0, 0, length - 0.05)
-	root.add_child(door)
+	door.position = Vector3(-1.1, 0, 0)
+	door_pivot.add_child(door)
+	var door_shape := CollisionShape3D.new()
+	var dcs := CylinderShape3D.new()
+	dcs.radius = 1.1
+	dcs.height = 0.16
+	door_shape.shape = dcs
+	door_shape.rotation = Vector3(PI / 2, 0, 0)
+	door.add_child(door_shape)
 	_cyl(door, 1.1, 0.12, Vector3.ZERO, Vector3(PI / 2, 0, 0), m.stripes)
 	_cyl(door, 0.85, 0.14, Vector3(0, 0, -0.02), Vector3(PI / 2, 0, 0), m.panel)
 	var wheel := _ring(door, Vector3(0, 0, -0.18), 0.28, 0.34, m.dark)
@@ -277,7 +330,7 @@ func _airlock(root: Node3D, length: float) -> void:
 	for a in [0.0, PI / 3, 2 * PI / 3]:
 		_box(door, Vector3(0.6, 0.04, 0.04), Vector3(0, 0, -0.18), Vector3(0, 0, a), m.dark)
 	_sign(door, "ESCLUSA", Vector3(0, 0.6, -0.1), Vector3(0, PI, 0), 48, Color(0.85, 0.1, 0.05))
-	_sign(door, "REVISA TU TRAJE\nANTES DE SALIR", Vector3(0, -0.55, -0.1), Vector3(0, PI, 0), 22, Color(0.15, 0.15, 0.2))
+	_sign(door, "SE ABRE AL ACERCARTE\nNO TE SUELTES AFUERA", Vector3(0, -0.55, -0.1), Vector3(0, PI, 0), 22, Color(0.15, 0.15, 0.2))
 	_box(root, Vector3(0.25, 0.08, 0.08), Vector3(0, 1.15, length - 0.5), Vector3.ZERO, m.red_light)
 	var red := _light(root, Vector3(0, 0.95, length - 0.6), Color(1, 0.1, 0.05), 0.4, 2.5)
 	red.set_meta("pulse", true)
@@ -519,6 +572,78 @@ func _end_window(root: Node3D, xf: Transform3D, length: float, r: float) -> void
 	_ring(root, Vector3(0, 0, length - 0.02), r, r + 0.1, m.metal).rotation = Vector3(PI / 2, 0, 0)
 
 
+# ---------------------------------------------------------------- afuera de la estación
+
+func _exterior(n1: Vector3, n2: Vector3) -> void:
+	# Viga de celosía que sale del Nodo 1 hacia +X, con cuatro alas de paneles solares.
+	var truss := Node3D.new()
+	truss.name = "Viga"
+	truss.position = n1 + Vector3(2.3, 0, 0)
+	outside.add_child(truss)
+	var tl := 14.0
+	for c in [Vector2(-0.4, -0.4), Vector2(0.4, -0.4), Vector2(-0.4, 0.4), Vector2(0.4, 0.4)]:
+		_box(truss, Vector3(tl, 0.08, 0.08), Vector3(tl / 2.0, c.x, c.y), Vector3.ZERO, m.metal, true)
+	var x := 0.0
+	while x <= tl:
+		for side in [-0.4, 0.4]:
+			_box(truss, Vector3(0.06, 0.8, 0.06), Vector3(x, 0, side), Vector3.ZERO, m.metal)
+			_box(truss, Vector3(0.06, 0.06, 0.8), Vector3(x, side, 0), Vector3.ZERO, m.metal)
+			_box(truss, Vector3(1.75, 0.05, 0.05), Vector3(x + 0.7, 0, side), Vector3(0, 0, 0.52 if side > 0 else -0.52), m.dark)
+		x += 1.4
+	for wx in [6.0, 11.0]:
+		for dir in [-1.0, 1.0]:
+			_box(truss, Vector3(0.1, 0.1, 1.0), Vector3(wx, 0, dir * 0.9), Vector3.ZERO, m.metal)
+			_box(truss, Vector3(3.2, 0.06, 7.5), Vector3(wx, 0, dir * (1.4 + 3.75)), Vector3(0, 0, 0.15), m.solar, true)
+	# Luz verde de navegación en la punta de la viga.
+	_blink_light(truss, Vector3(tl + 0.2, 0, 0), Color(0.2, 1.0, 0.3), 0.0)
+
+	# Radiador blanco colgando del Nodo 1 hacia abajo.
+	_box(outside, Vector3(0.15, 2.2, 0.15), n1 + Vector3(0, -3.3, 0), Vector3.ZERO, m.metal)
+	_box(outside, Vector3(0.08, 2.6, 7.0), n1 + Vector3(0, -5.6, 0), Vector3.ZERO, m.panel, true)
+
+	# Antena parabólica arriba de COMMS.
+	var top := n2 + Vector3(0, 1.8 + 3.5 + 0.3, 0)
+	_cyl(outside, 0.06, 1.4, top + Vector3(0, 0.7, 0), Vector3.ZERO, m.metal)
+	var dish := _sphere(outside, 0.9, top + Vector3(0, 1.45, 0.3), m.panel)
+	dish.scale = Vector3(1, 0.3, 1)
+	dish.rotation = Vector3(-0.5, 0, 0)
+	_cyl(outside, 0.03, 0.9, top + Vector3(0, 1.9, 0.6), Vector3(-0.5, 0, 0), m.dark)
+	_blink_light(outside, top + Vector3(0, 2.4, 0.85), Color(1, 1, 1), 0.7)
+
+	# Afuera de la esclusa: luz roja, lámpara que alumbra el casco y barandales para no perderte.
+	var lock_end := n1 + Vector3.LEFT * (1.8 + 3.0 + 0.35)
+	_blink_light(outside, lock_end + Vector3(0, 1.75, 0), Color(1, 0.15, 0.1), 0.3)
+	var flood := OmniLight3D.new()
+	flood.position = lock_end + Vector3(-0.8, 2.2, 0)
+	flood.light_color = Color(0.85, 0.9, 1.0)
+	flood.light_energy = 0.8
+	flood.omni_range = 9.0
+	flood.light_cull_mask = 2  # solo ilumina lo de afuera
+	outside.add_child(flood)
+	_box(outside, Vector3(0.3, 0.15, 0.2), lock_end + Vector3(-0.5, 1.95, 0), Vector3(0, 0, 0.3), m.lamp)
+	for zz in [-0.6, 0.6]:
+		_cyl(outside, 0.03, 3.2, n1 + Vector3(-3.4, 1.98, zz), Vector3(0, 0, PI / 2), m.rail)
+		_cyl(outside, 0.03, 7.6, n1 + Vector3(zz, 1.98, 5.8), Vector3(PI / 2, 0, 0), m.rail)
+
+	# El nombre de la estación pintado en el laboratorio.
+	var name_label := _sign(outside, "ESTACION ALBA", n1 + Vector3(1.96, 0.2, 5.8), Vector3(0, PI / 2, 0), 96, Color(0.12, 0.2, 0.45))
+	name_label.pixel_size = 0.008
+	name_label.shaded = true
+
+
+func _blink_light(parent: Node, pos: Vector3, color: Color, offset: float) -> void:
+	var l := OmniLight3D.new()
+	l.position = pos
+	l.light_color = color
+	l.omni_range = 4.0
+	l.light_cull_mask = 2
+	l.set_meta("blink", offset)
+	l.add_to_group("luz_especial")
+	parent.add_child(l)
+	var bulb := _sphere(l, 0.08, Vector3.ZERO, _psx("", color, 1.0, color, 3.0))
+	bulb.layers = 2
+
+
 # ---------------------------------------------------------------- cosas que flotan
 
 func _floating_bag(pos: Vector3, spin: Vector3) -> RigidBody3D:
@@ -600,6 +725,7 @@ func _make_materials() -> void:
 	m.oven = _psx("rejilla", Color.WHITE, 0.3, Color(1.0, 0.5, 0.2), 1.0)
 	m.red_light = _psx("", Color(1, 1, 1), 1.0, Color(1.0, 0.1, 0.05), 3.0)
 	m.visor = _psx("", Color(0.6, 0.45, 0.2), 1.0, Color(0.9, 0.6, 0.2), 0.3)
+	m.solar = _psx("solar", Color.WHITE, 0.8, Color(0.2, 0.3, 0.8), 0.15)
 	var glass := StandardMaterial3D.new()
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.albedo_color = Color(0.6, 0.75, 0.9, 0.08)
@@ -645,6 +771,11 @@ func _csg_tube(parent: Node, r: float, z0: float, z1: float, xf: Transform3D, ma
 	c.material = mat
 	c.transform = xf * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0, (z0 + z1) / 2.0))
 	parent.add_child(c)
+	if parent == shells:
+		var copy := c.duplicate() as CSGCylinder3D
+		copy.radius = r + 0.03
+		copy.height = c.height + 0.06
+		ext_shells.add_child(copy)
 
 
 func _csg_sphere(parent: Node, r: float, pos: Vector3, mat: Material) -> void:
@@ -656,6 +787,10 @@ func _csg_sphere(parent: Node, r: float, pos: Vector3, mat: Material) -> void:
 	s.material = mat
 	s.position = pos
 	parent.add_child(s)
+	if parent == shells:
+		var copy := s.duplicate() as CSGSphere3D
+		copy.radius = r + 0.03
+		ext_shells.add_child(copy)
 
 
 func _box(parent: Node, size: Vector3, pos: Vector3, rot: Variant, mat: Variant = null, collide := false) -> MeshInstance3D:

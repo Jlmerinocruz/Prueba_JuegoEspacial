@@ -22,7 +22,7 @@ shape = SubResource("shape")
 [node name="Camera3D" type="Camera3D" parent="."]
 fov = 80.0
 near = 0.05
-far = 20000.0
+far = 60000.0
 
 [node name="RayCast3D" type="RayCast3D" parent="Camera3D"]
 target_position = Vector3(0, 0, -2)
@@ -66,3 +66,25 @@ AGARRADO: MUEVE EL RATON Y SUELTA PARA SALIR
 RUEDA: ACERCARTE / ALEJARTE DE TU MANO
 ESPACIO: PROPULSOR (SHIFT: ATRAS)
 F1: OCULTAR AYUDA    ESC: SOLTAR RATON"
+
+[node name="Perdido" type="ColorRect" parent="HUD"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 0.92)
+
+[node name="Texto" type="Label" parent="HUD/Perdido"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = SubResource("tema")
+theme_override_colors/font_color = Color(1, 0.35, 0.3, 1)
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "TE PERDISTE EN EL ESPACIO
+
+LA ESTACION YA ESTA DEMASIADO LEJOS...
+REGRESANDO AL INICIO"

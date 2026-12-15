@@ -1,13 +1,16 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="PackedScene" path="res://player.tscn" id="1"]
 [ext_resource type="Script" path="res://station.gd" id="2"]
 [ext_resource type="Shader" path="res://shaders/cielo.gdshader" id="3"]
-[ext_resource type="Shader" path="res://shaders/planeta.gdshader" id="4"]
+[ext_resource type="Script" path="res://espacio.gd" id="4"]
 [ext_resource type="Shader" path="res://shaders/post_ps1.gdshader" id="5"]
+[ext_resource type="Script" path="res://menu.gd" id="6"]
 
 [sub_resource type="ShaderMaterial" id="cielo_mat"]
 shader = ExtResource("3")
+shader_parameter/brillo_estrellas = 1.0
+shader_parameter/via_lactea = 0.0
 
 [sub_resource type="Sky" id="cielo"]
 sky_material = SubResource("cielo_mat")
@@ -17,42 +20,26 @@ background_mode = 2
 sky = SubResource("cielo")
 ambient_light_source = 2
 ambient_light_color = Color(0.55, 0.6, 0.7, 1)
-ambient_light_energy = 0.25
-reflected_light_source = 2
+ambient_light_energy = 0.1
+reflected_light_source = 1
 tonemap_mode = 2
 glow_enabled = true
-glow_intensity = 0.2
-glow_bloom = 0.05
+glow_intensity = 0.25
+glow_bloom = 0.03
 
 [sub_resource type="ShaderMaterial" id="post_mat"]
 shader = ExtResource("5")
-
-[sub_resource type="ShaderMaterial" id="planeta_mat"]
-shader = ExtResource("4")
-
-[sub_resource type="SphereMesh" id="planeta_mesh"]
-radius = 2500.0
-height = 5000.0
-radial_segments = 48
-rings = 24
 
 [node name="Main" type="Node3D"]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("env")
 
-[node name="Sol" type="DirectionalLight3D" parent="."]
-rotation = Vector3(-0.25, 0.45, 0)
-light_color = Color(1, 0.97, 0.92, 1)
-light_energy = 1.0
+[node name="Luz" type="DirectionalLight3D" parent="."]
 light_cull_mask = 4294967294
-sky_mode = 0
 
-[node name="Planeta" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5200, -1300, -1800)
-layers = 2
-mesh = SubResource("planeta_mesh")
-surface_material_override/0 = SubResource("planeta_mat")
+[node name="Espacio" type="Node3D" parent="."]
+script = ExtResource("4")
 
 [node name="Estacion" type="Node3D" parent="."]
 script = ExtResource("2")
@@ -69,3 +56,6 @@ mouse_filter = 2
 
 [node name="Jugador" parent="." instance=ExtResource("1")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -5)
+
+[node name="Menu" type="CanvasLayer" parent="."]
+script = ExtResource("6")

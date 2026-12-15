@@ -19,6 +19,8 @@ extends CharacterBody3D
 @export var thruster_accel := 1.5      # empujón de emergencia (m/s²)
 @export var max_fuel := 3.0            # segundos de propulsor
 @export var bounce := 0.3              # cuánto rebotas al chocar con una pared (0 = nada, 1 = todo)
+@export var lost_distance := 45.0      # si te alejas más que esto del centro de la estación, te perdiste
+@export var station_center := Vector3(0, 0, 6)
 
 var fuel := max_fuel
 var holding := false
@@ -26,6 +28,8 @@ var grip_point := Vector3.ZERO         # el punto de la nave que tienes agarrado
 var hold_target := Vector3.ZERO        # dónde quiere tenerte el brazo
 var carry := Vector3.ZERO              # la inercia que traías al agarrarte, que el brazo va absorbiendo
 var reach := arm_length                # la distancia a la mano que elegiste con la rueda
+var spawn := Transform3D()             # dónde empiezas (para regresar si te pierdes)
+var lost_timer := 0.0                  # cuánto falta para regresar al inicio después de perderte
 
 const OPEN_HAND := preload("res://ui/mano_abierta.svg")
 const CLOSED_HAND := preload("res://ui/mano_cerrada.svg")
@@ -37,6 +41,8 @@ const CLOSED_HAND := preload("res://ui/mano_cerrada.svg")
 
 
 func _ready() -> void:
+	add_to_group("jugador")
+	spawn = global_transform
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -66,6 +72,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if lost_timer > 0.0:
+		_lost_screen(delta)
+		return
+	if not holding and global_position.distance_to(station_center) > lost_distance:
+		lost_timer = 4.0  # te fuiste a la deriva
+		return
 	var roll := float(Input.is_key_pressed(KEY_Q)) - float(Input.is_key_pressed(KEY_E))
 	rotate_object_local(Vector3.FORWARD, roll * roll_speed * delta)
 	transform = transform.orthonormalized()  # evita que la rotación se deforme con el tiempo
@@ -106,6 +118,21 @@ func _physics_process(delta: float) -> void:
 			hit.get_collider().apply_central_impulse(-hit.get_normal() * 0.5)
 
 	_update_hud()
+
+
+## Pantalla de "te perdiste": se oscurece, muestra el mensaje y te regresa al inicio.
+func _lost_screen(delta: float) -> void:
+	lost_timer -= delta
+	var panel: ColorRect = $HUD/Perdido
+	panel.visible = lost_timer > 0.0
+	panel.modulate.a = clampf((4.0 - lost_timer) * 1.5, 0.0, 1.0) * clampf(lost_timer * 2.0, 0.0, 1.0)
+	move_and_collide(velocity * delta)  # mientras tanto sigues flotando lejos
+	if lost_timer <= 0.0:
+		global_transform = spawn
+		velocity = Vector3.ZERO
+		holding = false
+		fuel = max_fuel
+		panel.visible = false
 
 
 func _surface_in_reach() -> bool:
