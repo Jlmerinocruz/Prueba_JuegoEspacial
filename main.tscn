@@ -5,7 +5,7 @@
 [ext_resource type="Shader" path="res://shaders/cielo.gdshader" id="3"]
 [ext_resource type="Script" path="res://espacio.gd" id="4"]
 [ext_resource type="Shader" path="res://shaders/post_ps1.gdshader" id="5"]
-[ext_resource type="Script" path="res://menu.gd" id="6"]
+[ext_resource type="Script" path="res://misiones.gd" id="6"]
 
 [sub_resource type="ShaderMaterial" id="cielo_mat"]
 shader = ExtResource("3")
@@ -57,5 +57,5 @@ mouse_filter = 2
 [node name="Jugador" parent="." instance=ExtResource("1")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -5)
 
-[node name="Menu" type="CanvasLayer" parent="."]
+[node name="Misiones" type="CanvasLayer" parent="."]
 script = ExtResource("6")

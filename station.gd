@@ -17,6 +17,7 @@ var rng := RandomNumberGenerator.new()
 var shells: CSGCombiner3D    # todo lo sólido del casco
 var interior: CSGCombiner3D  # el hueco por dentro (se resta del casco)
 var holes: CSGCombiner3D     # los huecos de las ventanas (también se restan)
+var walls: CSGCombiner3D     # paredes que van por dentro de un módulo (no las borra el hueco del interior)
 var details: Node3D          # todo lo que hay adentro
 var ext_inner: CSGCombiner3D   # lo que se le quita por dentro a la copia exterior
 var ext_shells: CSGCombiner3D  # copia del casco por fuera, iluminada por el planeta / sol
@@ -24,6 +25,8 @@ var outside: Node3D          # paneles solares, antenas y demás cosas de afuera
 var door_pivot: Node3D       # bisagra de la compuerta de la esclusa
 var door_open := 0.0         # 0 = cerrada, 1 = abierta
 var used_dirs := {}          # qué salidas de cada nodo ya tienen módulo
+var vents := []              # rejillas que se deslizan al acercarte: [rejilla, centro del hueco, posición cerrada]
+var zones := []              # el espacio de adentro, como tubos: [inicio, fin, radio] (para saber si estás afuera)
 
 # Materiales estilo PS1 (ver shaders/psx.gdshader)
 var m := {}
@@ -34,6 +37,8 @@ func _ready() -> void:
 		c.free()
 	rng.seed = 7  # misma "suerte" siempre: la estación sale igual cada vez
 	used_dirs.clear()
+	vents.clear()
+	zones.clear()
 	_make_materials()
 	_build_station()
 
@@ -50,6 +55,10 @@ func _process(delta: float) -> void:
 		var want := 1.0 if player.global_position.distance_to(center) < 3.5 else 0.0
 		door_open = move_toward(door_open, want, delta * 1.2)
 		door_pivot.rotation.y = smoothstep(0.0, 1.0, door_open) * deg_to_rad(105.0)
+	for v in vents:
+		var near: bool = player != null and player.global_position.distance_to(v[1]) < 2.2
+		var grille: Node3D = v[0]
+		grille.position.x = move_toward(grille.position.x, v[2].x + (0.95 if near else 0.0), delta * 1.5)
 	for l in get_tree().get_nodes_in_group("luz_especial"):
 		if l.has_meta("pulse"):
 			l.light_energy = 0.35 + 0.3 * sin(t * (8.0 if door_open > 0.0 else 2.5))
@@ -74,6 +83,8 @@ func _build_station() -> void:
 	holes.operation = CSGShape3D.OPERATION_SUBTRACTION
 	hull.add_child(shells)
 	hull.add_child(interior)
+	walls = CSGCombiner3D.new()
+	hull.add_child(walls)
 	hull.add_child(holes)
 	details = Node3D.new()
 	details.name = "Detalles"
@@ -98,12 +109,14 @@ func _build_station() -> void:
 
 	var n1 := Vector3.ZERO
 	var n2 := Vector3(0, 0, 1.8 + 8.0 + 1.8)
+	var n3 := Vector3(0, 0, -(1.8 + 6.0 + 1.8))
 	_node("NODO 1", n1)
 	_node("NODO 2", n2)
+	_node("NODO 3", n3)
 
 	# _module(letrero, nodo de salida, dirección, largo, ventanas (metros desde el inicio), tipo, llega a otro nodo)
-	_module("LAB-1", n1, Vector3.BACK, 8.0, [1.5, 4.5, 6.5], "laboratorio", true)
-	_module("HAB", n1, Vector3.FORWARD, 6.0, [2.0, 4.0], "habitacion")
+	_module("LAB-1", n1, Vector3.BACK, 8.0, [1.5, 4.5, 6.5], "laboratorio", "NODO 2")
+	_module("HAB", n1, Vector3.FORWARD, 6.0, [2.0, 4.0], "habitacion", "NODO 3")
 	_module("ESCLUSA", n1, Vector3.LEFT, 3.0, [], "esclusa")
 	_module("COCINA", n1, Vector3.UP, 4.0, [2.0], "cocina")
 	_module("CUPULA", n2, Vector3.RIGHT, 1.6, [], "cupula")
@@ -111,7 +124,12 @@ func _build_station() -> void:
 	_module("INVERNADERO", n2, Vector3.BACK, 7.0, [1.5, 3.5, 5.5], "invernadero")
 	_module("GIMNASIO", n2, Vector3.DOWN, 4.0, [2.0], "gimnasio")
 	_module("COMMS", n2, Vector3.UP, 3.5, [], "comms")
-	_closed_hatches([n1, n2])
+	# Nodo 3: la parte nueva. El puente (con la terminal de misiones), el taller y,
+	# detrás de una rendija, los dormitorios.
+	_module("PUENTE", n3, Vector3.FORWARD, 6.0, [2.0, 4.0], "puente")
+	_module("TALLER", n3, Vector3.LEFT, 4.5, [2.5], "taller")
+	_module("DORMITORIOS", n3, Vector3.DOWN, 5.0, [], "dormitorio")
+	_closed_hatches([n1, n2, n3])
 	_exterior(n1, n2)
 	# Los mismos huecos (ventanas, compuerta) se recortan también del casco de afuera.
 	var ext_holes := holes.duplicate()
@@ -124,6 +142,7 @@ func _build_station() -> void:
 
 func _node(label_text: String, pos: Vector3) -> void:
 	used_dirs[pos] = []
+	zones.append([pos, pos, NODE_R])
 	_csg_sphere(shells, NODE_R + 0.5, pos, m.hidden)
 	_csg_sphere(interior, NODE_R, pos, m.wall)
 	var hub := Node3D.new()
@@ -134,19 +153,21 @@ func _node(label_text: String, pos: Vector3) -> void:
 
 
 ## Un módulo es un tubo que sale de un nodo hacia "dir".
-func _module(label_text: String, from: Vector3, dir: Vector3, length: float, windows: Array, kind: String, to_node := false) -> void:
+func _module(label_text: String, from: Vector3, dir: Vector3, length: float, windows: Array, kind: String, to_node := "") -> void:
 	used_dirs[from].append(dir)
+	zones.append([from + dir * 1.8, from + dir * (1.8 + length), R_IN])
 	if to_node:
 		used_dirs[from + dir * (1.8 + length + 1.8)].append(-dir)
 	var root := Node3D.new()
 	root.name = label_text
+	root.set_meta("largo", length)  # las misiones lo usan para repartir cosas a lo largo del módulo
 	details.add_child(root)
 	# El módulo se construye a lo largo de +Z y luego se gira hacia "dir".
 	var up := Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT
 	root.transform = Transform3D(Basis.looking_at(-dir, up), from + dir * 1.8)
 	var xf := root.transform
 
-	var capped := kind != "cupula" and not to_node
+	var capped := kind != "cupula" and to_node == ""
 	# Los tubos empiezan un poco dentro del nodo para que la unión quede bien sellada.
 	_csg_tube(shells, R_OUT, -0.6, length + (0.3 if capped else 0.0), xf, m.hidden)
 	_csg_tube(interior, R_IN, -0.6, length + (0.6 if to_node else 0.0), xf, m.wall)
@@ -161,7 +182,7 @@ func _module(label_text: String, from: Vector3, dir: Vector3, length: float, win
 	_sign(root, label_text, Vector3(0, 1.45, 0.22), Vector3(0, PI, 0), 30, Color(0.15, 0.18, 0.25))
 	if to_node:
 		_box(root, Vector3(0.9, 0.16, 0.03), Vector3(0, 1.45, length - 0.21), m.panel)
-		_sign(root, "NODO 2", Vector3(0, 1.45, length - 0.23), Vector3(0, PI, 0), 30, Color(0.15, 0.18, 0.25))
+		_sign(root, to_node, Vector3(0, 1.45, length - 0.23), Vector3(0, PI, 0), 30, Color(0.15, 0.18, 0.25))
 
 	# Ventanas redondas a los lados, centradas en un panel.
 	var window_z: Array[float] = []
@@ -201,6 +222,8 @@ func _module(label_text: String, from: Vector3, dir: Vector3, length: float, win
 	var light_color := Color(1.0, 0.93, 0.82)
 	match kind:
 		"invernadero": light_color = Color(1.0, 0.45, 0.9)
+		"puente": light_color = Color(0.6, 1.0, 0.7)
+		"dormitorio": light_color = Color(1.0, 0.75, 0.5)
 		"comms": light_color = Color(0.6, 0.8, 1.0)
 		"almacen": light_color = Color(0.95, 0.85, 0.6)
 	var lz := 1.2
@@ -215,9 +238,14 @@ func _module(label_text: String, from: Vector3, dir: Vector3, length: float, win
 
 	match kind:
 		"laboratorio": _lab_extras(root, length)
-		"habitacion":
-			_end_window(root, xf, length, 0.5)
-			_house_extras(root, length)
+		"habitacion": _house_extras(root, length)
+		"puente":
+			_end_window(root, xf, length, 0.9)
+			_bridge_extras(root, length)
+		"taller": _workshop_extras(root, length)
+		"dormitorio":
+			_end_window(root, xf, length, 0.4)
+			_dorm_extras(root, xf, length)
 		"cupula": _cupola(root, xf, length)
 		"esclusa": _airlock(root, length)
 		"cocina": _kitchen_extras(root, length)
@@ -467,6 +495,79 @@ func _comms_extras(root: Node3D, length: float) -> void:
 	_ring(root, Vector3(0.6, 0.5, 2.3), 0.12, 0.15, m.dark)
 
 
+func _bridge_extras(root: Node3D, length: float) -> void:
+	# La terminal de misiones: consola al fondo, bajo la ventana grande, con pantalla verde.
+	var z := length - 0.55
+	_box(root, Vector3(1.6, 0.5, 0.6), Vector3(0, -0.95, z), Vector3(-0.3, 0, 0), m.panel, true)
+	_box(root, Vector3(1.1, 0.75, 0.08), Vector3(0, -0.25, z + 0.1), Vector3(-0.25, 0, 0), m.dark)
+	var screen := _box(root, Vector3(1.0, 0.65, 0.02), Vector3(0, -0.25, z + 0.05), Vector3(-0.25, 0, 0), m.terminal, true)
+	screen.name = "Terminal"
+	# La pantalla se puede usar: las misiones buscan este grupo.
+	screen.get_child(0).add_to_group("terminal")
+	var text := _sign(screen, "", Vector3(0, 0, -0.02), Vector3(0, PI, 0), 30, Color(0.4, 1.0, 0.5))
+	text.name = "Texto"
+	text.add_to_group("terminal_texto")
+	for i in 6:
+		_box(root, Vector3(0.08, 0.03, 0.08), Vector3(-0.6 + i * 0.24, -0.66, z - 0.2), Vector3(-0.3, 0, 0), [m.red, m.rail, m.blue][i % 3])
+	_light(root, Vector3(0, -0.4, z - 0.6), Color(0.3, 1.0, 0.45), 0.6, 3.0)
+	# Silla del comandante, con correas para no salir flotando.
+	_box(root, Vector3(0.6, 0.12, 0.6), Vector3(0, -0.85, z - 1.6), Vector3.ZERO, m.fabric, true)
+	_box(root, Vector3(0.6, 0.8, 0.12), Vector3(0, -0.45, z - 1.95), Vector3(0.2, 0, 0), m.fabric, true)
+	_box(root, Vector3(0.05, 0.02, 0.6), Vector3(0.15, -0.78, z - 1.6), Vector3.ZERO, m.rail)
+	_box(root, Vector3(0.05, 0.02, 0.6), Vector3(-0.15, -0.78, z - 1.6), Vector3.ZERO, m.rail)
+	_sign(root, "PUENTE DE MANDO", Vector3(0, RACK - 0.02, z - 0.6), Vector3(PI / 2, 0, PI), 24, Color(0.1, 0.35, 0.15))
+
+
+func _workshop_extras(root: Node3D, length: float) -> void:
+	# Banco de trabajo con tornillo y herramientas pegadas a un tablero.
+	_box(root, Vector3(1.2, 0.08, 0.7), Vector3(0, -0.85, 1.6), Vector3.ZERO, m.metal, true)
+	_box(root, Vector3(0.2, 0.15, 0.15), Vector3(0.4, -0.75, 1.6), Vector3.ZERO, m.blue)
+	_box(root, Vector3(0.02, 0.6, 1.0), Vector3(1.17, 0.2, 3.2), Vector3.ZERO, m.vent)
+	for i in 5:
+		_box(root, Vector3(0.03, 0.25, 0.05), Vector3(1.15, 0.2, 2.85 + i * 0.17), Vector3(0, 0, 0.3 * (i % 2)), [m.red, m.rail, m.dark][i % 3])
+	_sign(root, "DEVUELVE LO QUE\nTE PRESTES", Vector3(-1.15, 0.3, 2.8), Vector3(0, PI / 2, 0), 16, Color(0.6, 0.1, 0.1))
+
+
+func _dorm_extras(root: Node3D, xf: Transform3D, length: float) -> void:
+	# La entrada es una rendija: una pared con un hueco chico tapado por una rejilla que se corre.
+	var wall := CSGCylinder3D.new()
+	wall.radius = R_IN + 0.05
+	wall.height = 0.12
+	wall.sides = 16
+	wall.material = m.panel2
+	wall.transform = xf * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0, 0.55))
+	walls.add_child(wall)
+	var gap := CSGBox3D.new()
+	gap.size = Vector3(0.85, 0.85, 0.4)
+	gap.transform = xf * Transform3D(Basis(), Vector3(0, 0, 0.55))
+	holes.add_child(gap)
+	var grille := _box(root, Vector3(0.95, 0.95, 0.04), Vector3(0, 0, 0.45), Vector3.ZERO, m.vent, true)
+	vents.append([grille, xf * Vector3(0, 0, 0.45), grille.position])
+	_floating_duck(xf * Vector3(-0.2, 0.3, length - 1.2))
+
+
+## Una litera metida en la pared: marco, colchón con cobija, almohada y cortina.
+func _bunk(holder: Node3D, face: float, code: String) -> void:
+	var y := face - 0.01
+	_box(holder, Vector3(1.0, 0.3, 0.95), Vector3(0, face + 0.15, 0), Vector3.ZERO, m.panel2, true)
+	_box(holder, Vector3(0.85, 0.06, 0.8), Vector3(0, y - 0.03, 0), Vector3.ZERO, m.bag_blue if rng.randf() < 0.5 else m.bag_red)
+	_box(holder, Vector3(0.25, 0.08, 0.5), Vector3(0.3, y - 0.08, 0), Vector3.ZERO, m.fabric_white)
+	_box(holder, Vector3(0.04, 0.2, 0.9), Vector3(-0.45, y - 0.1, 0), Vector3.ZERO, m.fabric)
+	_box(holder, Vector3(0.1, 0.02, 0.06), Vector3(0.4, y - 0.01, 0.35), Vector3.ZERO, m.lamp)
+	_sign(holder, code, Vector3(0.38, y - 0.005, -0.38), Vector3(PI / 2, 0, PI), 12, Color(0.3, 0.3, 0.35))
+
+
+## true si el punto está dentro de la estación (en algún nodo o módulo).
+func is_inside(p: Vector3) -> bool:
+	for z in zones:
+		var a: Vector3 = z[0]
+		var b: Vector3 = z[1]
+		var t := 0.0 if a == b else clampf((p - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
+		if p.distance_to(a.lerp(b, t)) < z[2] + 0.4:
+			return true
+	return false
+
+
 # ---------------------------------------------------------------- piezas del interior
 
 ## Un panel (como los "racks" de la estación real) en una de las cuatro paredes.
@@ -485,6 +586,9 @@ func _rack(root: Node3D, side: Vector3, z: float, kind: String, code: String) ->
 			var leaf := _box(holder, Vector3(0.22, 0.02, 0.14), Vector3(rng.randf_range(-0.35, 0.35), y - rng.randf_range(0.05, 0.2), rng.randf_range(-0.35, 0.35)), Vector3(rng.randf_range(-0.6, 0.6), rng.randf() * TAU, rng.randf_range(-0.6, 0.6)), m.leaf)
 		if rng.randf() < 0.4:
 			_sphere(holder, 0.04, Vector3(rng.randf_range(-0.3, 0.3), y - 0.15, rng.randf_range(-0.3, 0.3)), m.red)
+		return
+	if kind == "dormitorio" and (side == Vector3.LEFT or side == Vector3.RIGHT):
+		_bunk(holder, face, code)
 		return
 	var base_mat: Material = m.panel if rng.randf() < 0.7 else m.panel2
 	_box(holder, Vector3(1.0, depth, 0.95), Vector3(0, face + depth / 2.0, 0), Vector3.ZERO, base_mat, true)
@@ -735,12 +839,15 @@ func _make_materials() -> void:
 	m.food_a = _psx("tela", Color(1.2, 0.5, 0.3), 0.15)
 	m.food_b = _psx("tela", Color(0.5, 0.9, 0.5), 0.15)
 	m.screen_green = _psx("pantalla_verde", Color.WHITE, 0.4, Color(0.6, 1.0, 0.7), 2.0)
+	m.terminal = _psx("", Color(0.02, 0.06, 0.03), 1.0, Color(0.1, 0.5, 0.2), 0.6)
 	m.screen_blue = _psx("pantalla_azul", Color.WHITE, 0.4, Color(0.6, 0.8, 1.0), 2.0)
 	m.map = _psx("mapa", Color.WHITE, 0.7, Color(0.6, 0.9, 1.0), 2.0)
 	m.strip = _psx("", Color(0.55, 0.55, 0.52), 1.0, Color(1.0, 0.95, 0.85), 0.35)
 	m.strip_pink = _psx("", Color(0.55, 0.4, 0.5), 1.0, Color(1.0, 0.4, 0.9), 0.45)
 	m.lamp = _psx("", Color(1, 1, 1), 1.0, Color(1.0, 0.8, 0.5), 1.5)
 	m.oven = _psx("rejilla", Color.WHITE, 0.3, Color(1.0, 0.5, 0.2), 1.0)
+	m.green_light = _psx("", Color(1, 1, 1), 1.0, Color(0.2, 1.0, 0.3), 3.0)
+	m.glass_tube = _psx("", Color(0.7, 0.9, 1.0), 1.0, Color(0.3, 0.5, 0.6), 0.5)
 	m.red_light = _psx("", Color(1, 1, 1), 1.0, Color(1.0, 0.1, 0.05), 3.0)
 	m.visor = _psx("", Color(0.6, 0.45, 0.2), 1.0, Color(0.9, 0.6, 0.2), 0.3)
 	m.solar = _psx("solar", Color.WHITE, 0.8, Color(0.2, 0.3, 0.8), 0.15)
