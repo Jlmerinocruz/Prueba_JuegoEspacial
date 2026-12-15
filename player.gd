@@ -7,9 +7,9 @@ extends CharacterBody3D
 
 @export var mouse_sensitivity := 0.003
 @export var roll_speed := 1.5          # giro con Q / E (radianes por segundo)
-@export var arm_length := 0.8          # largo del brazo: si te agarras desde más lejos, te jalas hasta aquí
+@export var arm_length := 1.4          # largo del brazo: si te agarras desde más lejos, te jalas hasta aquí
 @export var pull_in_speed := 1.5       # qué tan rápido te jalas hasta el largo del brazo (m/s)
-@export_range(0.0, 1.0) var swing_amount := 0.5  # cuánto se mueve tu cuerpo alrededor de la mano al mover el ratón
+@export_range(0.0, 1.0) var swing_amount := 0.8  # cuánto se mueve tu cuerpo alrededor de la mano al mover el ratón
 @export var grip_absorb := 4.0         # qué tan rápido absorbe el brazo tu inercia al agarrarte (más = más brusco)
 @export var max_release_speed := 6.0   # velocidad máxima al soltarte después de un jalón
 @export var thruster_accel := 1.5      # empujón de emergencia (m/s²)

@@ -1,6 +1,8 @@
 # Juego Espacial · Prototipo de gravedad cero
 
-Primer prototipo: estás dentro de una mini nave sin gravedad. Si te impulsas, sigues flotando hasta chocar con algo o agarrarte de un asidero (las barras amarillas).
+Estás dentro de una pequeña estación espacial sin gravedad. Si te impulsas, sigues flotando hasta chocar con algo o agarrarte de cualquier superficie. Por las ventanas se ve un planeta gigante.
+
+**La estación:** un nodo central redondo y cuatro módulos: el **Laboratorio** (largo, con pantallas y una ventana al fondo), la **Habitación** (donde empiezas, con sacos de dormir), la **Cúpula** (domo de ventanas para ver el planeta) y la **Esclusa** (la compuerta para salir al espacio; por ahora está cerrada).
 
 ## Cómo abrirlo
 
@@ -23,8 +25,10 @@ Primer prototipo: estás dentro de una mini nave sin gravedad. Si te impulsas, s
 
 ## Archivos
 
-- `main.tscn`: la nave (cubos CSG), luces, asideros y cajas flotantes.
+- `main.tscn`: la escena principal: sol, planeta, cielo, estación y jugador.
+- `station.gd`: construye la estación con código (módulos, ventanas, paneles, luces). En `_build_station()` puedes cambiar el largo de cada módulo o dónde van sus ventanas.
+- `shaders/`: el cielo con estrellas y el planeta gaseoso.
 - `player.tscn` / `player.gd`: el astronauta y toda la lógica de gravedad cero.
-- `handhold.tscn`: una barra decorativa (te puedes agarrar de ella igual que de las paredes).
+- `ui/`: los dibujos de la mano.
 
-Los números del movimiento (velocidad de impulso, propulsor, rebote) se pueden cambiar seleccionando el nodo **Jugador** y mirando el panel *Inspector*.
+Los números del movimiento (largo del brazo, balanceo, propulsor, rebote) se pueden cambiar seleccionando el nodo **Jugador** y mirando el panel *Inspector*.

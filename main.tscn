@@ -1,142 +1,56 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="PackedScene" path="res://player.tscn" id="1"]
-[ext_resource type="PackedScene" path="res://handhold.tscn" id="2"]
+[ext_resource type="Script" path="res://station.gd" id="2"]
+[ext_resource type="Shader" path="res://shaders/cielo.gdshader" id="3"]
+[ext_resource type="Shader" path="res://shaders/planeta.gdshader" id="4"]
+
+[sub_resource type="ShaderMaterial" id="cielo_mat"]
+shader = ExtResource("3")
+
+[sub_resource type="Sky" id="cielo"]
+sky_material = SubResource("cielo_mat")
 
 [sub_resource type="Environment" id="env"]
-background_mode = 1
-background_color = Color(0.01, 0.01, 0.03, 1)
+background_mode = 2
+sky = SubResource("cielo")
 ambient_light_source = 2
-ambient_light_color = Color(0.5, 0.55, 0.7, 1)
-ambient_light_energy = 0.4
+ambient_light_color = Color(0.55, 0.6, 0.7, 1)
+ambient_light_energy = 0.08
+reflected_light_source = 2
+tonemap_mode = 2
+glow_enabled = true
+glow_intensity = 0.35
+glow_bloom = 0.05
 
-[sub_resource type="StandardMaterial3D" id="pared"]
-albedo_color = Color(0.55, 0.58, 0.62, 1)
-roughness = 0.8
+[sub_resource type="ShaderMaterial" id="planeta_mat"]
+shader = ExtResource("4")
 
-[sub_resource type="BoxMesh" id="caja_mesh"]
-size = Vector3(0.6, 0.6, 0.6)
-
-[sub_resource type="BoxShape3D" id="caja_shape"]
-size = Vector3(0.6, 0.6, 0.6)
-
-[sub_resource type="StandardMaterial3D" id="caja_mat0"]
-albedo_color = Color(0.2, 0.6, 1, 1)
-
-[sub_resource type="StandardMaterial3D" id="caja_mat1"]
-albedo_color = Color(0.9, 0.3, 0.3, 1)
-
-[sub_resource type="StandardMaterial3D" id="caja_mat2"]
-albedo_color = Color(0.3, 0.9, 0.4, 1)
+[sub_resource type="SphereMesh" id="planeta_mesh"]
+radius = 2500.0
+height = 5000.0
+radial_segments = 128
+rings = 64
 
 [node name="Main" type="Node3D"]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("env")
 
-[node name="Nave" type="CSGCombiner3D" parent="."]
-use_collision = true
+[node name="Sol" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.25, 0.45, 0)
+light_color = Color(1, 0.97, 0.92, 1)
+light_energy = 1.0
+shadow_enabled = true
+directional_shadow_max_distance = 40.0
 
-[node name="Casco" type="CSGBox3D" parent="Nave"]
-size = Vector3(5.6, 5.6, 12.6)
-material = SubResource("pared")
+[node name="Planeta" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5200, -1300, -1800)
+mesh = SubResource("planeta_mesh")
+surface_material_override/0 = SubResource("planeta_mat")
 
-[node name="Interior" type="CSGBox3D" parent="Nave"]
-operation = 2
-size = Vector3(5, 5, 12)
-material = SubResource("pared")
-
-[node name="Luz1" type="OmniLight3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -3)
-omni_range = 10.0
-
-[node name="Luz2" type="OmniLight3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 3)
-light_color = Color(0.8, 0.9, 1, 1)
-omni_range = 10.0
-
-[node name="Asideros" type="Node3D" parent="."]
-
-[node name="Pared1" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3, 0, -5)
-
-[node name="Pared2" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.3, 0, -5)
-
-[node name="Pared3" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3, 0, -2.5)
-
-[node name="Pared4" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.3, 0, -2.5)
-
-[node name="Pared5" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3, 0, 0)
-
-[node name="Pared6" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.3, 0, 0)
-
-[node name="Pared7" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3, 0, 2.5)
-
-[node name="Pared8" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.3, 0, 2.5)
-
-[node name="Pared9" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3, 0, 5)
-
-[node name="Pared10" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.3, 0, 5)
-
-[node name="Techo11" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 2.3, -4)
-
-[node name="Techo12" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 2.3, 0)
-
-[node name="Techo13" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 2.3, 4)
-
-[node name="Piso14" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, -2.3, -2)
-
-[node name="Piso15" parent="Asideros" instance=ExtResource("2")]
-transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, -2.3, 2)
-
-[node name="Caja1" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 0.5, 1.5)
-gravity_scale = 0.0
-angular_velocity = Vector3(0, 0, 0)
-
-[node name="Mesh" type="MeshInstance3D" parent="Caja1"]
-mesh = SubResource("caja_mesh")
-surface_material_override/0 = SubResource("caja_mat0")
-
-[node name="Collision" type="CollisionShape3D" parent="Caja1"]
-shape = SubResource("caja_shape")
-
-[node name="Caja2" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, -1, -2)
-gravity_scale = 0.0
-angular_velocity = Vector3(0.3, 0.5, 0.1)
-
-[node name="Mesh" type="MeshInstance3D" parent="Caja2"]
-mesh = SubResource("caja_mesh")
-surface_material_override/0 = SubResource("caja_mat1")
-
-[node name="Collision" type="CollisionShape3D" parent="Caja2"]
-shape = SubResource("caja_shape")
-
-[node name="Caja3" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 1.4, -4)
-gravity_scale = 0.0
-angular_velocity = Vector3(0, 0, 0)
-
-[node name="Mesh" type="MeshInstance3D" parent="Caja3"]
-mesh = SubResource("caja_mesh")
-surface_material_override/0 = SubResource("caja_mat2")
-
-[node name="Collision" type="CollisionShape3D" parent="Caja3"]
-shape = SubResource("caja_shape")
+[node name="Estacion" type="Node3D" parent="."]
+script = ExtResource("2")
 
 [node name="Jugador" parent="." instance=ExtResource("1")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4.5)
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -5)
