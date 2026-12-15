@@ -733,12 +733,8 @@ func _make_materials() -> void:
 	m.red_light = _psx("", Color(1, 1, 1), 1.0, Color(1.0, 0.1, 0.05), 3.0)
 	m.visor = _psx("", Color(0.6, 0.45, 0.2), 1.0, Color(0.9, 0.6, 0.2), 0.3)
 	m.solar = _psx("solar", Color.WHITE, 0.8, Color(0.2, 0.3, 0.8), 0.15)
-	var glass := StandardMaterial3D.new()
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.albedo_color = Color(0.6, 0.75, 0.9, 0.08)
-	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.glass = glass
+	# El vidrio no se dibuja (solo choca): el azul transparente se veía encima del marco.
+	m.glass = m.hidden
 
 
 func _psx(tex: String, color: Color, uv_scale: float, glow := Color.BLACK, glow_energy := 0.0, box_mapping := true, repeat := Vector2.ONE) -> ShaderMaterial:
