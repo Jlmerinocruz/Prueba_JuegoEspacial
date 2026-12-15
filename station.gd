@@ -25,7 +25,7 @@ var outside: Node3D          # paneles solares, antenas y demás cosas de afuera
 var door_pivot: Node3D       # bisagra de la compuerta de la esclusa
 var door_open := 0.0         # 0 = cerrada, 1 = abierta
 var used_dirs := {}          # qué salidas de cada nodo ya tienen módulo
-var vents := []              # rejillas que se deslizan al acercarte: [rejilla, centro del hueco, posición cerrada]
+var vents := []              # rejillas que se deslizan al acercarte: [media rejilla, centro del hueco, posición cerrada, hacia dónde se corre]
 var zones := []              # el espacio de adentro, como tubos: [inicio, fin, radio] (para saber si estás afuera)
 
 # Materiales estilo PS1 (ver shaders/psx.gdshader)
@@ -58,7 +58,7 @@ func _process(delta: float) -> void:
 	for v in vents:
 		var near: bool = player != null and player.global_position.distance_to(v[1]) < 2.2
 		var grille: Node3D = v[0]
-		grille.position.x = move_toward(grille.position.x, v[2].x + (0.95 if near else 0.0), delta * 1.5)
+		grille.position.x = move_toward(grille.position.x, v[2].x + (v[3] if near else 0.0), delta * 1.5)
 	for l in get_tree().get_nodes_in_group("luz_especial"):
 		if l.has_meta("pulse"):
 			l.light_energy = 0.35 + 0.3 * sin(t * (8.0 if door_open > 0.0 else 2.5))
@@ -538,11 +538,13 @@ func _dorm_extras(root: Node3D, xf: Transform3D, length: float) -> void:
 	wall.transform = xf * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0, 0.55))
 	walls.add_child(wall)
 	var gap := CSGBox3D.new()
-	gap.size = Vector3(0.85, 0.85, 0.4)
+	gap.size = Vector3(1.5, 1.5, 0.4)  # el astronauta mide 1.2 m: tiene que caber
 	gap.transform = xf * Transform3D(Basis(), Vector3(0, 0, 0.55))
 	holes.add_child(gap)
-	var grille := _box(root, Vector3(0.95, 0.95, 0.04), Vector3(0, 0, 0.45), Vector3.ZERO, m.vent, true)
-	vents.append([grille, xf * Vector3(0, 0, 0.45), grille.position])
+	# Dos mitades que se abren hacia los lados (una sola se salía por el casco).
+	for side in [-1.0, 1.0]:
+		var half := _box(root, Vector3(0.8, 1.6, 0.04), Vector3(side * 0.4, 0, 0.45), Vector3.ZERO, m.vent, true)
+		vents.append([half, xf * Vector3(0, 0, 0.45), half.position, side * 0.75])
 	_floating_duck(xf * Vector3(-0.2, 0.3, length - 1.2))
 
 
