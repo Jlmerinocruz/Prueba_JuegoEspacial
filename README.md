@@ -15,9 +15,9 @@ Primer prototipo: estás dentro de una mini nave sin gravedad. Si te impulsas, s
 |---|---|
 | Mirar | Ratón |
 | Girar sobre ti mismo | Q / E |
-| Agarrarte de un asidero | Mantén **clic izquierdo** mirando una barra amarilla (la mira se pone naranja si está a tu alcance) |
-| Impulsarte | Suelta el clic: sales disparado hacia donde miras |
-| Soltarte suave, sin impulso | Mantén **clic derecho** mientras sueltas el izquierdo |
+| Agarrarte de un asidero | Mantén **clic izquierdo** mirando una barra amarilla (la mira se pone naranja si está a tu alcance). No frenas en seco: el brazo absorbe el golpe poco a poco |
+| Impulsarte | Estando agarrado, mantén **clic derecho** (la vista se queda fija) y haz un movimiento rápido del ratón: arriba = hacia donde miras, abajo = hacia atrás, a los lados = de lado. Más rápido = más fuerte |
+| Soltarte | Suelta el clic izquierdo: sigues flotando con la inercia que traías |
 | Propulsor de emergencia | **Espacio** (Shift + Espacio para ir hacia atrás). Se recarga al agarrarte |
 | Liberar el ratón | Esc (haz clic en la ventana para volver) |
 

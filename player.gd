@@ -4,7 +4,11 @@ extends CharacterBody3D
 
 @export var mouse_sensitivity := 0.003
 @export var roll_speed := 1.5          # giro con Q / E (radianes por segundo)
-@export var push_speed := 4.0          # velocidad al impulsarte desde un asidero
+@export var max_push_speed := 6.0      # velocidad máxima al impulsarte desde un asidero
+@export var flick_strength := 0.004    # cuánta velocidad da cada píxel/segundo del movimiento rápido del ratón
+@export var flick_threshold := 600.0   # qué tan rápido (píxeles/segundo) debe ser el movimiento para impulsarte
+@export var grip_stiffness := 25.0     # fuerza del brazo que te sostiene del asidero
+@export var grip_damping := 5.0        # qué tan rápido absorbe el brazo tu inercia
 @export var thruster_accel := 1.5      # empujón de emergencia (m/s²)
 @export var max_fuel := 3.0            # segundos de propulsor
 @export var bounce := 0.3              # cuánto rebotas al chocar con una pared (0 = nada, 1 = todo)
@@ -12,6 +16,7 @@ extends CharacterBody3D
 var fuel := max_fuel
 var holding: Node3D = null             # el asidero que tienes agarrado
 var hold_offset := Vector3.ZERO        # dónde estás respecto al asidero
+var flick := Vector2.ZERO              # movimiento del ratón mientras te preparas para impulsarte
 
 @onready var camera: Camera3D = $Camera3D
 @onready var ray: RayCast3D = $Camera3D/RayCast3D
@@ -24,7 +29,9 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and _bracing():
+		flick += event.relative  # preparado para impulsarte: el ratón empuja en vez de girar
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# En el espacio no hay "arriba": giramos sobre nuestros propios ejes.
 		rotate_object_local(Vector3.UP, -event.relative.x * mouse_sensitivity)
 		rotate_object_local(Vector3.RIGHT, -event.relative.y * mouse_sensitivity)
@@ -46,16 +53,23 @@ func _physics_process(delta: float) -> void:
 		var target := _handhold_in_reach()
 		if target:
 			holding = target
-			hold_offset = global_position - target.global_position
+			hold_offset = (global_position - target.global_position).limit_length(1.0)  # te jalas un poco hacia el asidero
 	elif holding != null and not grab_pressed:
+		holding = null  # soltarte sin impulso: te quedas con la inercia que traías
+
+	var flick_speed := flick.length() / delta
+	if holding and _bracing() and flick_speed > flick_threshold:
+		# Arriba = adelante, abajo = atrás, izquierda/derecha = a los lados (según hacia dónde miras).
+		var b := camera.global_basis
+		var dir := (b.x * flick.x + -b.z * -flick.y).normalized()
+		velocity += dir * min(flick_speed * flick_strength, max_push_speed)
 		holding = null
-		# Soltar = empujarte hacia donde miras. Clic derecho al soltar = soltarte suave.
-		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-			velocity = -camera.global_basis.z * push_speed
+	flick = Vector2.ZERO
 
 	if holding:
-		velocity = Vector3.ZERO
-		global_position = holding.global_position + hold_offset
+		# El brazo actúa como un resorte: absorbe tu inercia poco a poco en vez de frenarte en seco.
+		var target := holding.global_position + hold_offset
+		velocity += ((target - global_position) * grip_stiffness - velocity * grip_damping) * delta
 		fuel = max_fuel  # recargas el propulsor mientras estás agarrado
 	elif Input.is_key_pressed(KEY_SPACE) and fuel > 0.0:
 		var dir := -camera.global_basis.z
@@ -74,6 +88,10 @@ func _physics_process(delta: float) -> void:
 	_update_hud()
 
 
+func _bracing() -> bool:
+	return holding != null and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+
+
 func _handhold_in_reach() -> Node3D:
 	ray.force_raycast_update()
 	var c := ray.get_collider()
@@ -86,5 +104,5 @@ func _update_hud() -> void:
 	hud.text = "Velocidad: %.1f m/s\nPropulsor: %d%%\n%s" % [
 		velocity.length(),
 		int(fuel / max_fuel * 100.0),
-		"Agarrado" if holding else ("Clic para agarrar" if looking_at else "Flotando"),
+		("Preparado: mueve el ratón rápido hacia donde quieras ir" if _bracing() else "Agarrado (mantén clic derecho para impulsarte)") if holding else ("Clic para agarrar" if looking_at else "Flotando"),
 	]

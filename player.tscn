@@ -50,5 +50,5 @@ offset_top = -60.0
 offset_right = 700.0
 offset_bottom = -16.0
 modulate = Color(1, 1, 1, 0.6)
-text = "Ratón: mirar · Q/E: girar · Mantén clic: agarrar · Suelta: impulsarte (con clic derecho: soltarte suave)
+text = "Ratón: mirar · Q/E: girar · Mantén clic izq.: agarrar · Agarrado + clic der. + movimiento rápido del ratón: impulsarte
 Espacio: propulsor (Shift+Espacio: hacia atrás) · Esc: liberar ratón"
