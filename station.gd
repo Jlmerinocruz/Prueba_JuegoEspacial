@@ -18,6 +18,7 @@ var shells: CSGCombiner3D    # todo lo sólido del casco
 var interior: CSGCombiner3D  # el hueco por dentro (se resta del casco)
 var holes: CSGCombiner3D     # los huecos de las ventanas (también se restan)
 var details: Node3D          # todo lo que hay adentro
+var ext_inner: CSGCombiner3D   # lo que se le quita por dentro a la copia exterior
 var ext_shells: CSGCombiner3D  # copia del casco por fuera, iluminada por el planeta / sol
 var outside: Node3D          # paneles solares, antenas y demás cosas de afuera
 var door_pivot: Node3D       # bisagra de la compuerta de la esclusa
@@ -86,6 +87,11 @@ func _build_station() -> void:
 	add_child(ext)
 	ext_shells = CSGCombiner3D.new()
 	ext.add_child(ext_shells)
+	# Por dentro se le resta el casco original: queda solo una piel delgada.
+	# Si fuera sólida, en los túneles de las ventanas se encimaban dos paredes y parpadeaban.
+	ext_inner = CSGCombiner3D.new()
+	ext_inner.operation = CSGShape3D.OPERATION_SUBTRACTION
+	ext.add_child(ext_inner)
 	outside = Node3D.new()
 	outside.name = "Exterior"
 	add_child(outside)
@@ -627,7 +633,9 @@ func _exterior(n1: Vector3, n2: Vector3) -> void:
 		_cyl(outside, 0.03, 7.6, n1 + Vector3(zz, 1.98, 5.8), Vector3(PI / 2, 0, 0), m.rail)
 
 	# El nombre de la estación pintado en el laboratorio.
-	var name_label := _sign(outside, "ESTACION ALBA", n1 + Vector3(1.96, 0.2, 5.8), Vector3(0, PI / 2, 0), 96, Color(0.12, 0.2, 0.45))
+	# Va por debajo, donde no hay ventanas (por los lados se veía a través de ellas).
+	var name_label := _sign(outside, "ESTACION ALBA", n1 + Vector3(0, -1.97, 5.8), Vector3.ZERO, 96, Color(0.12, 0.2, 0.45))
+	name_label.basis = Basis(Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0))  # texto a lo largo del módulo, mirando hacia abajo
 	name_label.pixel_size = 0.008
 	name_label.shaded = true
 
@@ -779,6 +787,7 @@ func _csg_tube(parent: Node, r: float, z0: float, z1: float, xf: Transform3D, ma
 		copy.radius = r + 0.03
 		copy.height = c.height + 0.06
 		ext_shells.add_child(copy)
+		ext_inner.add_child(c.duplicate())
 
 
 func _csg_sphere(parent: Node, r: float, pos: Vector3, mat: Material) -> void:
@@ -794,6 +803,7 @@ func _csg_sphere(parent: Node, r: float, pos: Vector3, mat: Material) -> void:
 		var copy := s.duplicate() as CSGSphere3D
 		copy.radius = r + 0.03
 		ext_shells.add_child(copy)
+		ext_inner.add_child(s.duplicate())
 
 
 func _box(parent: Node, size: Vector3, pos: Vector3, rot: Variant, mat: Variant = null, collide := false) -> MeshInstance3D:
