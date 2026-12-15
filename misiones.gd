@@ -255,7 +255,7 @@ func _physics_process(delta: float) -> void:
 			if clicking:
 				reparado = minf(reparado + delta, REPAIR_TIME)
 	elif cargando:
-		hint = "LLEVALO A SU CAJON"
+		hint = "LLEVALO AL CAJON EN %s (RAYAS AMARILLAS)" % NIVELES[nivel].ordenar.cajon[0]
 
 	# La avería echa chispas (parpadea) hasta que la arreglas.
 	if repair_light:
