@@ -156,9 +156,12 @@ func _module(label_text: String, from: Vector3, dir: Vector3, length: float, win
 	if capped or to_node:
 		_hatch_frame(root, length - 0.1)
 	# Letrero en la entrada, para saber a dónde vas.
-	_sign(root, label_text, Vector3(0, RACK - 0.02, 0.55), Vector3(PI / 2, 0, PI), 36, Color(0.15, 0.18, 0.25))
+	# Va pegado al marco de la escotilla (antes flotaba en el aire en módulos cortos como la cúpula).
+	_box(root, Vector3(0.9, 0.16, 0.03), Vector3(0, 1.45, 0.24), m.panel)
+	_sign(root, label_text, Vector3(0, 1.45, 0.22), Vector3(0, PI, 0), 30, Color(0.15, 0.18, 0.25))
 	if to_node:
-		_sign(root, "NODO 2", Vector3(0, RACK - 0.02, length - 0.55), Vector3(PI / 2, 0, 0), 36, Color(0.15, 0.18, 0.25))
+		_box(root, Vector3(0.9, 0.16, 0.03), Vector3(0, 1.45, length - 0.21), m.panel)
+		_sign(root, "NODO 2", Vector3(0, 1.45, length - 0.23), Vector3(0, PI, 0), 30, Color(0.15, 0.18, 0.25))
 
 	# Ventanas redondas a los lados, centradas en un panel.
 	var window_z: Array[float] = []

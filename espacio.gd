@@ -22,7 +22,7 @@ func build(which: String) -> void:
 	var sky_mat := env.environment.sky.sky_material as ShaderMaterial
 	match which:
 		"jupiter":
-			_sphere(5200.0, d * 8000.0, _shader_mat("res://shaders/planeta.gdshader"), 64)
+			_sphere(6300.0, d * 8000.0, _shader_mat("res://shaders/planeta.gdshader"), 64)
 			# Una luna pequeña, para que veas lo enorme que es el planeta.
 			var moon_mat := StandardMaterial3D.new()
 			moon_mat.albedo_color = Color(0.75, 0.68, 0.45)
@@ -32,10 +32,10 @@ func build(which: String) -> void:
 			_aim_light(d.cross(Vector3.UP).normalized() - d * 0.6, Color(1.0, 0.95, 0.88), 1.0, true)
 			sky_mat.set_shader_parameter("brillo_estrellas", 0.8)
 		"sol":
-			var sun := _sphere(5000.0, d * 9500.0, _shader_mat("res://shaders/sol.gdshader"), 64)
+			var sun := _sphere(7000.0, d * 8500.0, _shader_mat("res://shaders/sol.gdshader"), 64)
 			var corona := MeshInstance3D.new()
 			var q := QuadMesh.new()
-			q.size = Vector2.ONE * (5000.0 * 2.0 / 0.76)
+			q.size = Vector2.ONE * (7000.0 * 2.0 / 0.76)
 			corona.mesh = q
 			corona.material_override = _shader_mat("res://shaders/corona.gdshader")
 			corona.layers = 2
@@ -44,8 +44,8 @@ func build(which: String) -> void:
 			_aim_light(-d, Color(1.0, 0.82, 0.6), 1.5, false)
 			sky_mat.set_shader_parameter("brillo_estrellas", 0.5)
 		"agujero":
-			var rs := 1000.0
-			var radius := 14.0
+			var rs := 1300.0
+			var radius := 13.0
 			var mat := _shader_mat("res://shaders/agujero_negro.gdshader")
 			mat.set_shader_parameter("rs", rs)
 			mat.set_shader_parameter("radio_impostor", radius)
