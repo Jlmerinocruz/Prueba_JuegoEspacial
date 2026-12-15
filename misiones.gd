@@ -222,6 +222,10 @@ func _physics_process(delta: float) -> void:
 	var ray: RayCast3D = player.ray
 	ray.force_raycast_update()
 	var hit: Object = ray.get_collider()
+	# Si una cosa quedó medio metida en la pared, el rayo pega en la pared: basta con apuntarle cerca.
+	var near := _thing_in_sight()
+	if near and cargando == null and not (hit and hit.is_in_group("terminal")):
+		hit = near
 	var hint := ""
 	var done := _done()
 
@@ -276,6 +280,20 @@ func _physics_process(delta: float) -> void:
 	pista.modulate = Color(1, 0.5, 0.4) if hint.begins_with("!!") else Color.WHITE
 	lista.text = _summary(true)
 	_update_screen()
+
+
+## La cosa suelta más cercana a la que estás apuntando (a menos de 2.2 m y unos 12 grados).
+func _thing_in_sight() -> RigidBody3D:
+	var eye := player.camera.global_position
+	var fwd := -player.camera.global_basis.z
+	var best: RigidBody3D = null
+	for o in objetos:
+		if not (is_instance_valid(o) and o is RigidBody3D and o != cargando):
+			continue
+		var to: Vector3 = o.global_position - eye
+		if to.length() < 2.2 and fwd.angle_to(to) < deg_to_rad(12.0) and (best == null or to.length() < best.global_position.distance_to(eye)):
+			best = o
+	return best
 
 
 func _pick(body: Object) -> void:
