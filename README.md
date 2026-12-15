@@ -15,9 +15,9 @@ Primer prototipo: estás dentro de una mini nave sin gravedad. Si te impulsas, s
 |---|---|
 | Mirar | Ratón |
 | Girar sobre ti mismo | Q / E |
-| Agarrarte | Mantén **clic derecho** mirando cualquier pared, techo, piso o barra cercana (la mira se pone naranja si está a tu alcance). No frenas en seco: el brazo absorbe el golpe poco a poco |
-| Impulsarte | Sin soltar el clic derecho, jala el ratón como una resortera y suelta: sales al lado contrario. Jalar poquito = casi hacia donde miras; jalar hacia abajo = hacia arriba; jalar mucho = hacia atrás. Un círculo verde te muestra hacia dónde vas a salir |
-| Soltarte sin impulso | Suelta el clic derecho sin mover el ratón |
+| Agarrarte | Mantén **clic derecho** cuando veas la mano abierta ✋ (cualquier pared, techo, piso o barra cercana). La mano se cierra ✊ y no frenas en seco: el brazo absorbe tu inercia poco a poco |
+| Jalarte / impulsarte | Sin soltar el clic, mueve el ratón: tu cuerpo se mueve alrededor de la mano. Haz un jalón rápido y suelta para salir volando con esa velocidad (jalón hacia abajo = sales hacia arriba) |
+| Soltarte | Suelta el clic derecho. Si estabas quieto, te quedas flotando |
 | Propulsor de emergencia | **Espacio** (Shift + Espacio para ir hacia atrás). Se recarga al agarrarte |
 | Liberar el ratón | Esc (haz clic en la ventana para volver) |
 

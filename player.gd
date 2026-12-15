@@ -1,29 +1,29 @@
 extends CharacterBody3D
 ## Astronauta en gravedad cero.
 ## No hay gravedad ni fricción: si te mueves, sigues moviéndote hasta chocar o agarrarte.
-## Todo se hace con el clic derecho: mantener = agarrarte, jalar el ratón y soltar = impulsarte.
+## Todo con el clic derecho: mantén para agarrarte; mientras estás agarrado, el ratón
+## te mueve alrededor del punto agarrado (te jalas con el brazo). Al soltar sales con
+## la velocidad que llevabas: un jalón rápido hacia abajo y soltar te lanza hacia arriba.
 
 @export var mouse_sensitivity := 0.003
 @export var roll_speed := 1.5          # giro con Q / E (radianes por segundo)
-@export var push_speed := 5.0          # velocidad al impulsarte
-@export var drag_for_90 := 150.0       # píxeles que hay que jalar el ratón para salir a 90° de donde miras
-@export var min_drag := 10.0           # si jalas menos que esto, solo te sueltas sin impulso
-@export var grip_stiffness := 25.0     # fuerza del brazo que te sostiene
-@export var grip_damping := 5.0        # qué tan rápido absorbe el brazo tu inercia
+@export var arm_length := 2.0          # lo más lejos que puedes estar del punto agarrado
+@export var grip_absorb := 4.0         # qué tan rápido absorbe el brazo tu inercia al agarrarte (más = más brusco)
+@export var max_release_speed := 6.0   # velocidad máxima al soltarte después de un jalón
 @export var thruster_accel := 1.5      # empujón de emergencia (m/s²)
 @export var max_fuel := 3.0            # segundos de propulsor
 @export var bounce := 0.3              # cuánto rebotas al chocar con una pared (0 = nada, 1 = todo)
 
 var fuel := max_fuel
 var holding := false
-var hold_target := Vector3.ZERO        # el punto donde te sostiene el brazo
-var drag := Vector2.ZERO               # cuánto has jalado el ratón mientras estás agarrado
+var grip_point := Vector3.ZERO         # el punto de la nave que tienes agarrado
+var hold_target := Vector3.ZERO        # dónde quiere tenerte el brazo
+var carry := Vector3.ZERO              # la inercia que traías al agarrarte, que el brazo va absorbiendo
 
 @onready var camera: Camera3D = $Camera3D
 @onready var ray: RayCast3D = $Camera3D/RayCast3D
 @onready var hud: Label = $HUD/Info
-@onready var crosshair: Label = $HUD/Mira
-@onready var aim: Label = $HUD/Destino
+@onready var hand: Label = $HUD/Mano
 
 
 func _ready() -> void:
@@ -31,12 +31,15 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and holding:
-		drag += event.relative  # agarrado: el ratón apunta el impulso en vez de girar la vista
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var before := global_basis
 		# En el espacio no hay "arriba": giramos sobre nuestros propios ejes.
 		rotate_object_local(Vector3.UP, -event.relative.x * mouse_sensitivity)
 		rotate_object_local(Vector3.RIGHT, -event.relative.y * mouse_sensitivity)
+		if holding:
+			# Agarrado, giras alrededor de tu mano y no de tu cabeza: el cuerpo se balancea
+			# alrededor del punto agarrado (mirar abajo = tu cuerpo sube por encima).
+			hold_target = grip_point + (global_basis * before.inverse()) * (hold_target - grip_point)
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -53,18 +56,19 @@ func _physics_process(delta: float) -> void:
 
 	if not holding and grab_pressed and _surface_in_reach():
 		holding = true
-		drag = Vector2.ZERO
-		# Te sostienes a un brazo de distancia del punto que tocaste.
-		hold_target = ray.get_collision_point() + (global_position - ray.get_collision_point()).limit_length(1.0)
+		grip_point = ray.get_collision_point()
+		hold_target = global_position
+		carry = velocity
 	elif holding and not grab_pressed:
-		holding = false
-		if drag.length() >= min_drag:
-			velocity += _launch_direction() * push_speed
-		# Si casi no jalaste, solo te sueltas y sigues con la inercia que traías.
+		holding = false  # sigues con la velocidad que traías del último jalón
+		velocity = velocity.limit_length(max_release_speed)
 
 	if holding:
-		# El brazo actúa como un resorte: absorbe tu inercia poco a poco en vez de frenarte en seco.
-		velocity += ((hold_target - global_position) * grip_stiffness - velocity * grip_damping) * delta
+		# No frenas en seco: sigues un poco con tu inercia mientras el brazo la absorbe.
+		carry *= exp(-grip_absorb * delta)
+		hold_target = grip_point + (hold_target + carry * delta - grip_point).limit_length(arm_length)
+		# El brazo te lleva a donde lo mueves; suavizado para que soltarte después de un jalón se sienta parejo.
+		velocity = velocity.lerp(((hold_target - global_position) / delta).limit_length(max_release_speed), 0.5)
 		fuel = max_fuel  # recargas el propulsor mientras estás agarrado
 	elif Input.is_key_pressed(KEY_SPACE) and fuel > 0.0:
 		var dir := -camera.global_basis.z
@@ -83,14 +87,6 @@ func _physics_process(delta: float) -> void:
 	_update_hud()
 
 
-## Como una resortera: sales al lado contrario de donde jalas el ratón.
-## Jalar poquito = casi hacia donde miras; jalar abajo 150 px = hacia arriba; jalar más = hacia atrás.
-func _launch_direction() -> Vector3:
-	var side := Vector3(-drag.x, drag.y, 0.0).normalized()  # en pantalla la Y crece hacia abajo
-	var angle := minf(drag.length() / drag_for_90 * PI / 2.0, PI)
-	return camera.global_basis * (Vector3.FORWARD * cos(angle) + side * sin(angle))
-
-
 func _surface_in_reach() -> bool:
 	ray.force_raycast_update()
 	var c := ray.get_collider()
@@ -98,24 +94,16 @@ func _surface_in_reach() -> bool:
 
 
 func _update_hud() -> void:
-	var can_grab := not holding and _surface_in_reach()
-	crosshair.modulate = Color(1, 0.7, 0.1) if (holding or can_grab) else Color(1, 1, 1, 0.6)
+	var center := get_viewport().get_visible_rect().size / 2.0
+	var hand_at := center
+	if holding:
+		hand.text = "✊"  # mano cerrada: estás agarrado
+		if not camera.is_position_behind(grip_point):
+			hand_at = camera.unproject_position(grip_point)  # la mano se queda en el punto agarrado
+	elif _surface_in_reach():
+		hand.text = "✋"  # mano abierta: puedes agarrarte aquí
+	else:
+		hand.text = "·"
+	hand.position = hand_at - hand.size / 2.0
 
-	var aiming := holding and drag.length() >= min_drag
-	aim.visible = aiming
-	var status := "Flotando"
-	if aiming:
-		var dir := _launch_direction()
-		var center := get_viewport().get_visible_rect().size / 2.0
-		if dir.dot(-camera.global_basis.z) > 0.2:
-			aim.position = camera.unproject_position(global_position + dir * 5.0) - aim.size / 2.0
-		else:
-			# Fuera de la vista: dejamos el círculo en la orilla de la pantalla, del lado hacia donde saldrás.
-			aim.position = center - drag.normalized() * center.y * 0.9 - aim.size / 2.0
-		status = "Suelta para salir hacia atrás" if dir.dot(-camera.global_basis.z) < -0.2 else "Suelta para salir hacia el círculo"
-	elif holding:
-		status = "Agarrado: jala el ratón al lado contrario de donde quieres ir"
-	elif can_grab:
-		status = "Clic derecho para agarrarte"
-
-	hud.text = "Velocidad: %.1f m/s\nPropulsor: %d%%\n%s" % [velocity.length(), int(fuel / max_fuel * 100.0), status]
+	hud.text = "Velocidad: %.1f m/s\nPropulsor: %d%%" % [velocity.length(), int(fuel / max_fuel * 100.0)]
