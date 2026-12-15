@@ -41,6 +41,16 @@ text = "+"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="Destino" type="Label" parent="HUD"]
+visible = false
+offset_right = 32.0
+offset_bottom = 32.0
+modulate = Color(0.3, 1, 0.9, 1)
+theme_override_font_sizes/font_size = 28
+text = "◎"
+horizontal_alignment = 1
+vertical_alignment = 1
+
 [node name="Ayuda" type="Label" parent="HUD"]
 anchors_preset = 2
 anchor_top = 1.0
@@ -50,5 +60,5 @@ offset_top = -60.0
 offset_right = 700.0
 offset_bottom = -16.0
 modulate = Color(1, 1, 1, 0.6)
-text = "Ratón: mirar · Q/E: girar · Mantén clic izq.: agarrar · Agarrado + clic der. + movimiento rápido del ratón: impulsarte
-Espacio: propulsor (Shift+Espacio: hacia atrás) · Esc: liberar ratón"
+text = "Ratón: mirar · Q/E: girar · Mantén clic derecho: agarrarte de cualquier pared
+Agarrado: jala el ratón y suelta para salir al lado contrario · Espacio: propulsor (Shift: atrás) · Esc: liberar ratón"

@@ -15,9 +15,9 @@ Primer prototipo: estás dentro de una mini nave sin gravedad. Si te impulsas, s
 |---|---|
 | Mirar | Ratón |
 | Girar sobre ti mismo | Q / E |
-| Agarrarte de un asidero | Mantén **clic izquierdo** mirando una barra amarilla (la mira se pone naranja si está a tu alcance). No frenas en seco: el brazo absorbe el golpe poco a poco |
-| Impulsarte | Estando agarrado, mantén **clic derecho** (la vista se queda fija) y haz un movimiento rápido del ratón: arriba = hacia donde miras, abajo = hacia atrás, a los lados = de lado. Más rápido = más fuerte |
-| Soltarte | Suelta el clic izquierdo: sigues flotando con la inercia que traías |
+| Agarrarte | Mantén **clic derecho** mirando cualquier pared, techo, piso o barra cercana (la mira se pone naranja si está a tu alcance). No frenas en seco: el brazo absorbe el golpe poco a poco |
+| Impulsarte | Sin soltar el clic derecho, jala el ratón como una resortera y suelta: sales al lado contrario. Jalar poquito = casi hacia donde miras; jalar hacia abajo = hacia arriba; jalar mucho = hacia atrás. Un círculo verde te muestra hacia dónde vas a salir |
+| Soltarte sin impulso | Suelta el clic derecho sin mover el ratón |
 | Propulsor de emergencia | **Espacio** (Shift + Espacio para ir hacia atrás). Se recarga al agarrarte |
 | Liberar el ratón | Esc (haz clic en la ventana para volver) |
 
@@ -25,6 +25,6 @@ Primer prototipo: estás dentro de una mini nave sin gravedad. Si te impulsas, s
 
 - `main.tscn`: la nave (cubos CSG), luces, asideros y cajas flotantes.
 - `player.tscn` / `player.gd`: el astronauta y toda la lógica de gravedad cero.
-- `handhold.tscn`: un asidero. Cópialo en el editor para poner más.
+- `handhold.tscn`: una barra decorativa (te puedes agarrar de ella igual que de las paredes).
 
 Los números del movimiento (velocidad de impulso, propulsor, rebote) se pueden cambiar seleccionando el nodo **Jugador** y mirando el panel *Inspector*.
