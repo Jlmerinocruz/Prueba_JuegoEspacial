@@ -16,8 +16,8 @@ extends CharacterBody3D
 @export_range(0.0, 1.0) var swing_amount := 0.8  # cuánto se mueve tu cuerpo alrededor de la mano al mover el ratón
 @export var grip_absorb := 4.0         # qué tan rápido absorbe el brazo tu inercia al agarrarte (más = más brusco)
 @export var max_release_speed := 6.0   # velocidad máxima al soltarte después de un jalón
-@export var thruster_accel := 1.5      # empujón de emergencia (m/s²)
-@export var max_fuel := 3.0            # segundos de propulsor
+@export var thruster_accel := 4.0      # empujón de emergencia (m/s²)
+@export var max_fuel := 4.0            # segundos de propulsor
 @export var bounce := 0.3              # cuánto rebotas al chocar con una pared (0 = nada, 1 = todo)
 @export var lost_distance := 45.0      # si te alejas más que esto del centro de la estación, te perdiste
 @export var station_center := Vector3(0, 0, 6)

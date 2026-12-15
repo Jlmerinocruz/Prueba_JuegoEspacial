@@ -44,8 +44,8 @@ func build(which: String) -> void:
 			_aim_light(-d, Color(1.0, 0.82, 0.6), 1.5, false)
 			sky_mat.set_shader_parameter("brillo_estrellas", 0.5)
 		"agujero":
-			var rs := 1300.0
-			var radius := 13.0
+			var rs := 1700.0
+			var radius := 12.0
 			var mat := _shader_mat("res://shaders/agujero_negro.gdshader")
 			mat.set_shader_parameter("rs", rs)
 			mat.set_shader_parameter("radio_impostor", radius)
@@ -53,7 +53,7 @@ func build(which: String) -> void:
 			var up := (Vector3.UP - d * d.y).normalized().rotated(d, deg_to_rad(14.0))
 			var n := (up * cos(deg_to_rad(9.0)) - d * sin(deg_to_rad(9.0))).normalized()
 			mat.set_shader_parameter("normal_disco", n)
-			_sphere(rs * radius, d * 19000.0, mat, 48)
+			_sphere(rs * radius, d * 21500.0, mat, 48)
 			# La única luz es el brillo naranja del disco, muy tenue.
 			_aim_light(-d, Color(1.0, 0.6, 0.3), 0.35, false)
 			sky_mat.set_shader_parameter("brillo_estrellas", 1.0)
