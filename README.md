@@ -36,6 +36,7 @@ Arriba a la derecha ves cómo vas. Cuando las tres están listas, ve a la termin
 | Soltarte | Suelta el clic derecho. Si estabas quieto, te quedas flotando |
 | Acercarte / alejarte de tu mano | **Rueda del ratón** mientras estás agarrado (arriba = más cerca, abajo = más lejos) |
 | Mostrar / ocultar la ayuda | F1 |
+| Pantalla completa / ventana | F11 (el juego ya empieza en pantalla completa) |
 | Usar / agarrar cosas | **Clic izquierdo** (en la terminal, en las cosas sueltas, en los cajones y aparatos). Para reparar, mantenlo |
 | Viajar al siguiente lugar | **Enter** en la terminal, con las 3 misiones listas |
 | Truco para probar | **F3** salta al siguiente nivel |

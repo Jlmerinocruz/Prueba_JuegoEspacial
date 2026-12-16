@@ -62,6 +62,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Rueda hacia arriba = te jalas hacia la mano; hacia abajo = te alejas.
 		var step := -wheel_step if event.button_index == MOUSE_BUTTON_WHEEL_UP else wheel_step
 		reach = clampf(reach + step, min_reach, max_reach)
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_F11:
+		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_F1:
 		$HUD/Ayuda.visible = not $HUD/Ayuda.visible
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
