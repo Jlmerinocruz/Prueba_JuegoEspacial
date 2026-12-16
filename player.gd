@@ -89,6 +89,7 @@ func _physics_process(delta: float) -> void:
 
 	if not holding and grab_pressed and _surface_in_reach():
 		holding = true
+		Sonido.play("agarrar")
 		grip_point = ray.get_collision_point()
 		hold_target = global_position
 		carry = velocity
@@ -112,6 +113,7 @@ func _physics_process(delta: float) -> void:
 			dir = -dir  # frenar / ir hacia atrás
 		velocity += dir * thruster_accel * delta
 		fuel = max(fuel - delta, 0.0)
+		Sonido.propulsor = true
 
 	var hit := move_and_collide(velocity * delta)
 	if hit and hit.get_collider() is RigidBody3D:
@@ -121,6 +123,8 @@ func _physics_process(delta: float) -> void:
 		velocity -= push * 0.15
 		hit = move_and_collide(hit.get_remainder())
 	if hit and not hit.get_collider() is RigidBody3D:
+		if velocity.length() > 1.5:
+			Sonido.play("choque", linear_to_db(clampf(velocity.length() / 5.0, 0.2, 1.0)))
 		velocity = velocity.bounce(hit.get_normal()) * bounce
 
 	_update_hud()

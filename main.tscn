@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://espacio.gd" id="4"]
 [ext_resource type="Shader" path="res://shaders/post_ps1.gdshader" id="5"]
 [ext_resource type="Script" path="res://misiones.gd" id="6"]
+[ext_resource type="Script" path="res://titulo.gd" id="7"]
 
 [sub_resource type="ShaderMaterial" id="cielo_mat"]
 shader = ExtResource("3")
@@ -59,3 +60,6 @@ transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, -5)
 
 [node name="Misiones" type="CanvasLayer" parent="."]
 script = ExtResource("6")
+
+[node name="Titulo" type="CanvasLayer" parent="."]
+script = ExtResource("7")

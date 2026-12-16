@@ -53,6 +53,8 @@ func _process(delta: float) -> void:
 		# Centro del hueco (fijo): si usamos el centro de la puerta, se mueve al abrirse y la puerta se vuelve a cerrar.
 		var center: Vector3 = door_pivot.global_transform * Vector3(-1.1, 0, 0)
 		var want := 1.0 if player.global_position.distance_to(center) < 3.5 else 0.0
+		if not Engine.is_editor_hint() and want != door_open and (door_open == 0.0 or door_open == 1.0):
+			Sonido.play("puerta")  # empieza a abrirse o a cerrarse
 		door_open = move_toward(door_open, want, delta * 1.2)
 		door_pivot.rotation.y = smoothstep(0.0, 1.0, door_open) * deg_to_rad(105.0)
 	for v in vents:

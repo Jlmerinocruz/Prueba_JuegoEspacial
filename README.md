@@ -18,6 +18,8 @@ Arriba a la derecha ves cómo vas. Cuando las tres están listas, ve a la termin
 
 **Estilo PS1:** el juego se dibuja a 480×270 y se agranda, los vértices lejanos tiemblan un poco, las texturas son pixel art y la pantalla tiene pocos colores con tramado. Todo eso está en `shaders/psx.gdshader` y `shaders/post_ps1.gdshader`.
 
+**Título y sonido:** al abrir el juego ves la estación flotando frente al planeta de tu partida, con música lenta. **Juego nuevo** empieza en el Día 1 y **Continuar partida** sigue en el día donde te quedaste (se guarda solo al empezar cada día). Dentro de la estación hay un zumbido eléctrico y un fondo oscuro muy bajo; afuera no se oye **nada**. La música y los efectos (`sonidos/`) están hechos con código en `herramientas/generar_sonidos.py`: si cambias algo ahí, córrelo con Python para volver a crearlos. `sonido.gd` decide qué suena y cuándo.
+
 ## Cómo abrirlo
 
 1. Descarga **Godot 4.7** (versión *Standard*, no la .NET) desde https://godotengine.org/download

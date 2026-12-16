@@ -109,8 +109,6 @@ func _ready() -> void:
 	term_text.autowrap_mode = TextServer.AUTOWRAP_WORD
 	term_text.add_theme_constant_override("line_spacing", -3)
 	term_text.reparent(term)
-	start_level(0)
-	open_terminal()
 
 
 func _label(theme: Theme, size: int, color: Color) -> Label:
@@ -124,8 +122,10 @@ func _label(theme: Theme, size: int, color: Color) -> Label:
 
 # ---------------------------------------------------------------- niveles
 
-func start_level(n: int) -> void:
+func start_level(n: int, save := true) -> void:
 	nivel = n
+	if save:
+		preload("res://titulo.gd").save_day(n)
 	progreso = [0, 0, 0]
 	sparks.clear()
 	for o in objetos:
@@ -162,6 +162,7 @@ func _all_done() -> bool:
 func _travel() -> void:
 	close_terminal()
 	viajando = 3.0
+	Sonido.play("viaje")
 
 
 # ---------------------------------------------------------------- cosas de las misiones
@@ -227,6 +228,7 @@ func _finish_spot(state: Dictionary) -> void:
 	if state.has("bulb"):
 		state.bulb.material_override = estacion.m.green_light
 	progreso[state.mision] += 1
+	_sound_progress(state.mision)
 
 
 # ---------------------------------------------------------------- lo que pasa cada momento
@@ -265,6 +267,8 @@ func _physics_process(delta: float) -> void:
 			cargando.queue_free()
 			cargando = null
 			progreso[hit.get_meta("cajon")] += 1
+			Sonido.play("guardar")
+			_sound_progress(hit.get_meta("cajon"))
 	elif hit and hit.has_meta("punto") and not hit.get_meta("punto").listo:
 		var state: Dictionary = hit.get_meta("punto")
 		var mi: Dictionary = NIVELES[nivel].misiones[state.mision]
@@ -278,6 +282,7 @@ func _physics_process(delta: float) -> void:
 			hint = "MANTEN CLIC IZQ: %s %d%%" % [mi.verbo, int(state.tiempo / mi.tiempo * 100.0)]
 			if clicking:
 				state.tiempo += delta
+				Sonido.reparando = true
 				if state.tiempo >= mi.tiempo:
 					_finish_spot(state)
 	elif cargando:
@@ -315,7 +320,13 @@ func _thing_in_sight() -> RigidBody3D:
 	return best
 
 
+## Pitido cuando avanzas; campanitas cuando terminas una misión.
+func _sound_progress(i: int) -> void:
+	Sonido.play("exito" if progreso[i] >= _goal(i) else "pitido")
+
+
 func _pick(body: Object) -> void:
+	Sonido.play("recoger")
 	cargando = body
 	cargando.freeze = true
 	cargando.collision_layer = 0
@@ -367,6 +378,7 @@ func open_terminal() -> void:
 	term_text.text = s
 	term_text.visible_characters = 0
 	typing = 0.0
+	Sonido.play("terminal")
 	term.visible = true
 	get_tree().paused = true
 
@@ -379,7 +391,10 @@ func close_terminal() -> void:
 
 func _process(delta: float) -> void:
 	if term.visible and viajando <= 0.0:
+		var before := int(typing) / 12
 		typing += delta * 500.0  # letras por segundo
+		if int(typing) / 12 != before and int(typing) < term_text.get_total_character_count():
+			Sonido.play("tecla", -6.0)
 		term_text.visible_characters = int(typing)
 
 
