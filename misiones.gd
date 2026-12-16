@@ -1,48 +1,61 @@
 extends CanvasLayer
 ## Las misiones del día y los niveles.
 ##
-## Cada nivel es un lugar (Júpiter, el Sol, el agujero negro) con 3 misiones:
-##   1. ordenar: agarra cosas sueltas (clic izquierdo) y guárdalas en su cajón,
-##   2. una tarea: encuentra 3 aparatos y úsalos,
-##   3. reparar algo AFUERA de la estación (siempre la última: se abre al terminar las otras dos).
+## Cada nivel es un lugar (Júpiter, el Sol, el agujero negro) con 3 misiones distintas.
+## Hay dos tipos de misión:
+##   "ordenar": agarra cosas sueltas (clic izquierdo) y llévalas a su cajón,
+##   "puntos": ve a ciertos lugares y usa lo que hay ahí (clic, o mantener el clic "tiempo" segundos).
+## La tercera misión siempre es AFUERA y se abre al terminar las otras dos.
 ## Cuando las tres están listas, vas a la terminal del puente y viajas al siguiente nivel.
 ##
-## Para cambiar o agregar niveles, edita NIVELES. Las posiciones son metros dentro de
+## Para cambiar o agregar misiones, edita NIVELES. Las posiciones son metros dentro de
 ## cada módulo: x/y van de -1 a 1 (el centro del pasillo es 0) y z es qué tan adentro.
+## Si el módulo es "", la posición es afuera de la estación.
 
 const Espacio := preload("res://espacio.gd")
 const Estacion := preload("res://station.gd")
 const Jugador := preload("res://player.gd")
 const FONT := preload("res://ui/fuente/VT323-Regular.ttf")
 const VERDE := Color(0.35, 1.0, 0.45)
-const ROJO := Color(1.0, 0.35, 0.3)
-const REPAIR_TIME := 3.0   # segundos manteniendo el clic para reparar
 const HOLE_PULL := 0.35    # qué tan fuerte te jala el agujero negro cuando estás afuera (m/s²)
 
 const NIVELES := [
 	{
 		"destino": "jupiter", "nombre": "JUPITER",
-		"ordenar": {"texto": "GUARDA LA COMIDA QUE FLOTA EN LA COCINA", "cosa": "comida", "modulo": "COCINA",
-			"cajon": ["ALMACEN", Vector3(0, -0.95, 1.4)], "cajon_texto": "COMIDA"},
-		"tarea": {"texto": "CAMBIA LOS FILTROS DE AIRE", "aparato": "FILTRO",
-			"lugares": [["LAB-1", Vector3(0, -1.08, 4.0)], ["GIMNASIO", Vector3(0, 1.08, 3.2)], ["DORMITORIOS", Vector3(0, -1.08, 3.5)]]},
-		"reparar": {"texto": "REPARA EL PANEL SOLAR (AFUERA, EN LA VIGA)", "pos": Vector3(8.3, 0.5, 0.0)},
+		"misiones": [
+			{"tipo": "ordenar", "texto": "GUARDA LA COMIDA QUE FLOTA EN LA COCINA", "corto": "COMIDA",
+				"cosa": "comida", "n": 4, "modulo": "COCINA", "cajon": ["ALMACEN", Vector3(0, -0.95, 1.4)], "cajon_texto": "COMIDA"},
+			{"tipo": "puntos", "texto": "CAMBIA LOS 3 FILTROS DE AIRE", "corto": "FILTROS",
+				"etiqueta": "FILTRO", "verbo": "CAMBIAR", "tiempo": 0.0,
+				"lugares": [["LAB-1", Vector3(0, -1.08, 4.0)], ["GIMNASIO", Vector3(0, 1.08, 3.2)], ["DORMITORIOS", Vector3(0, -1.08, 3.5)]]},
+			{"tipo": "puntos", "texto": "REPARA EL PANEL SOLAR (AFUERA, EN LA VIGA)", "corto": "REPARAR AFUERA",
+				"etiqueta": "AVERIA", "verbo": "REPARAR", "tiempo": 3.0, "lugares": [["", Vector3(8.3, 0.5, 0.0)]]},
+		],
 	},
 	{
 		"destino": "sol", "nombre": "EL SOL",
-		"ordenar": {"texto": "JUNTA LAS HERRAMIENTAS SUELTAS DEL LAB", "cosa": "herramienta", "modulo": "LAB-1",
-			"cajon": ["TALLER", Vector3(0, -0.95, 3.4)], "cajon_texto": "HERRAMIENTAS"},
-		"tarea": {"texto": "BAJA LOS ESCUDOS TERMICOS", "aparato": "ESCUDO",
-			"lugares": [["COCINA", Vector3(0, -1.08, 3.2)], ["HAB", Vector3(0, 1.08, 3.0)], ["PUENTE", Vector3(0, 1.08, 3.0)]]},
-		"reparar": {"texto": "REPARA LA ANTENA (AFUERA, ARRIBA DE COMMS)", "pos": Vector3(0.7, 5.8, 11.6)},
+		"misiones": [
+			{"tipo": "puntos", "texto": "HAZ EJERCICIO: 8 SEGUNDOS EN LA BICI DEL GIMNASIO", "corto": "EJERCICIO",
+				"etiqueta": "BICI", "verbo": "PEDALEAR", "tiempo": 8.0, "lugares": [["GIMNASIO", Vector3(0.75, -0.2, 3.3)]]},
+			{"tipo": "puntos", "texto": "TOMA 3 FOTOS DEL SOL DESDE LAS VENTANAS", "corto": "FOTOS",
+				"etiqueta": "CAMARA", "verbo": "TOMAR FOTO", "tiempo": 0.0,
+				"lugares": [["HAB", Vector3(0, 1.08, 2.0)], ["PUENTE", Vector3(0, 1.08, 4.0)], ["LAB-1", Vector3(0, 1.08, 1.5)]]},
+			{"tipo": "puntos", "texto": "LIMPIA 3 PANELES SOLARES QUEMADOS (AFUERA, EN LA VIGA)", "corto": "LIMPIAR PANELES",
+				"etiqueta": "QUEMADO", "verbo": "LIMPIAR", "tiempo": 1.5,
+				"lugares": [["", Vector3(8.3, 0.25, 3.2)], ["", Vector3(8.3, 0.25, -3.2)], ["", Vector3(13.3, 0.25, 3.2)]]},
+		],
 	},
 	{
 		"destino": "agujero", "nombre": "AGUJERO NEGRO",
-		"ordenar": {"texto": "GUARDA LAS MUESTRAS DEL INVERNADERO", "cosa": "muestra", "modulo": "INVERNADERO",
-			"cajon": ["LAB-1", Vector3(0, -0.95, 6.8)], "cajon_texto": "MUESTRAS"},
-		"tarea": {"texto": "REINICIA LOS 3 BREAKERS DE EMERGENCIA", "aparato": "BREAKER",
-			"lugares": [["ALMACEN", Vector3(0, 1.08, 4.4)], ["COMMS", Vector3(0, -1.08, 2.8)], ["TALLER", Vector3(0, 1.08, 1.5)]]},
-		"reparar": {"texto": "REPARA LA LUZ DE LA PUNTA DE LA VIGA. NO TE SUELTES", "pos": Vector3(16.2, 0.5, 0.0)},
+		"misiones": [
+			{"tipo": "ordenar", "texto": "ENCUENTRA LAS 3 FOTOS PERDIDAS DE IBARRA", "corto": "FOTOS DE IBARRA",
+				"cosa": "foto", "n": 3, "modulo": "DORMITORIOS", "cajon": ["HAB", Vector3(0, -0.95, 4.6)], "cajon_texto": "IBARRA"},
+			{"tipo": "puntos", "texto": "REINICIA LOS 3 BREAKERS DE EMERGENCIA", "corto": "BREAKERS",
+				"etiqueta": "BREAKER", "verbo": "REINICIAR", "tiempo": 0.0,
+				"lugares": [["ALMACEN", Vector3(0, 1.08, 4.4)], ["COMMS", Vector3(0, -1.08, 2.8)], ["TALLER", Vector3(0, 1.08, 1.5)]]},
+			{"tipo": "puntos", "texto": "REPARA LA LUZ DE LA PUNTA DE LA VIGA. NO TE SUELTES", "corto": "REPARAR AFUERA",
+				"etiqueta": "AVERIA", "verbo": "REPARAR", "tiempo": 3.0, "lugares": [["", Vector3(16.2, 0.5, 0.0)]]},
+		],
 	},
 ]
 
@@ -51,13 +64,10 @@ const NIVELES := [
 @onready var player: Jugador = $"../Jugador"
 
 var nivel := 0
-var guardadas := 0          # cuántas cosas ya guardaste
-var total_cosas := 4
-var usados := 0             # cuántos aparatos de la tarea ya usaste
-var reparado := 0.0         # avance de la reparación (0 a REPAIR_TIME)
+var progreso := [0, 0, 0]    # cuántas cosas lleva cada misión
+var sparks := []            # luces de los lugares de afuera que parpadean: [luz, estado]
 var cargando: Node3D = null # la cosa que traes en la mano
 var objetos: Array[Node] = []
-var repair_light: OmniLight3D
 var was_clicking := false
 var typing := 0.0           # efecto de máquina de escribir en la terminal
 var viajando := 0.0         # pantalla negra entre niveles
@@ -116,26 +126,33 @@ func _label(theme: Theme, size: int, color: Color) -> Label:
 
 func start_level(n: int) -> void:
 	nivel = n
-	guardadas = 0
-	usados = 0
-	reparado = 0.0
+	progreso = [0, 0, 0]
+	sparks.clear()
 	for o in objetos:
 		if is_instance_valid(o):
 			o.queue_free()
 	objetos.clear()
 	cargando = null
-	var lv: Dictionary = NIVELES[nivel]
-	espacio.build(lv.destino)
-	_spawn_things(lv.ordenar)
-	for l in lv.tarea.lugares:
-		_spawn_device(l[0], l[1], lv.tarea.aparato)
-	_spawn_repair(lv.reparar.pos)
+	espacio.build(NIVELES[nivel].destino)
+	for i in 3:
+		var mi: Dictionary = NIVELES[nivel].misiones[i]
+		if mi.tipo == "ordenar":
+			_spawn_things(mi, i)
+		else:
+			for l in mi.lugares:
+				_spawn_spot(l[0], l[1], mi, i)
 	player.global_transform = player.spawn
 	player.velocity = Vector3.ZERO
 	player.holding = false
 
 
-func _done() -> Array: return [guardadas >= total_cosas, usados >= 3, reparado >= REPAIR_TIME]
+func _goal(i: int) -> int:
+	var mi: Dictionary = NIVELES[nivel].misiones[i]
+	return mi.n if mi.tipo == "ordenar" else mi.lugares.size()
+
+
+func _done() -> Array:
+	return [progreso[0] >= _goal(0), progreso[1] >= _goal(1), progreso[2] >= _goal(2)]
 
 
 func _all_done() -> bool:
@@ -153,58 +170,63 @@ func _module(mod_name: String) -> Node3D:
 	return estacion.get_node("Detalles/" + mod_name)
 
 
-func _spawn_things(o: Dictionary) -> void:
+func _spawn_things(o: Dictionary, index: int) -> void:
 	var mod := _module(o.modulo)
 	var length: float = mod.get_meta("largo")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = nivel
-	for i in total_cosas:
-		var pos := mod.global_transform * Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.4, 0.4), 1.0 + (length - 1.8) * i / float(total_cosas - 1))
-		var b := estacion._rigid(pos, Vector3(rng.randf(), rng.randf(), rng.randf()) * 0.6, 0.5, Vector3(0.25, 0.25, 0.25))
+	for i in o.n:
+		var pos := mod.global_transform * Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.4, 0.4), 1.0 + (length - 1.8) * i / float(o.n - 1))
+		var b := estacion._rigid(pos, Vector3(rng.randf(), rng.randf(), rng.randf()) * 0.6, 0.2, Vector3(0.25, 0.25, 0.25))
 		match o.cosa:
 			"comida":
 				estacion._box(b, Vector3(0.18, 0.24, 0.08), Vector3.ZERO, Vector3.ZERO, estacion.m.food_a if i % 2 else estacion.m.food_b)
-			"herramienta":
-				estacion._box(b, Vector3(0.05, 0.05, 0.3), Vector3.ZERO, Vector3.ZERO, estacion.m.metal)
-				estacion._box(b, Vector3(0.07, 0.07, 0.12), Vector3(0, 0, -0.12), Vector3.ZERO, estacion.m.red if i % 2 else estacion.m.rail)
-			"muestra":
-				estacion._cyl(b, 0.05, 0.22, Vector3.ZERO, Vector3.ZERO, estacion.m.glass_tube)
-				estacion._sphere(b, 0.04, Vector3.ZERO, estacion.m.leaf)
+			"foto":
+				estacion._box(b, Vector3(0.2, 0.15, 0.01), Vector3.ZERO, Vector3.ZERO, estacion.m.photo)
 		b.set_meta("cosa", true)
 		objetos.append(b)
 	# El cajón donde se guardan.
 	var c := estacion._box(_module(o.cajon[0]), Vector3(0.7, 0.4, 0.6), o.cajon[1], Vector3.ZERO, estacion.m.stripes, true)
 	estacion._box(c, Vector3(0.6, 0.02, 0.5), Vector3(0, 0.2, 0), Vector3.ZERO, estacion.m.dark)
 	estacion._sign(c, "CAJON\n" + o.cajon_texto, Vector3(0, 0.23, 0), Vector3(-PI / 2, 0, 0), 20, Color(0.1, 0.1, 0.1))
-	c.get_child(0).set_meta("cajon", true)
+	c.get_child(0).set_meta("cajon", index)
 	objetos.append(c)
 
 
-func _spawn_device(module: String, pos: Vector3, label: String) -> void:
-	var d := estacion._box(_module(module), Vector3(0.4, 0.2, 0.3), pos, Vector3.ZERO, estacion.m.dark, true)
-	var s := -signf(pos.y)  # hacia dónde queda el pasillo (está en el piso o en el techo)
-	var bulb := estacion._box(d, Vector3(0.12, 0.06, 0.12), Vector3(0, 0.1 * s, -0.07), Vector3.ZERO, estacion.m.red_light)
-	var l := estacion._light(d, Vector3(0, 0.3 * s, 0), Color(1, 0.15, 0.1), 0.5, 2.0)
-	estacion._sign(d, label, Vector3(0, 0.105 * s, 0.07), Vector3(-PI / 2 * s, 0, 0), 16, Color(0.9, 0.9, 0.9))
-	d.get_child(0).set_meta("aparato", [bulb, l])
+## Un lugar de una misión: adentro es un aparato con foco rojo; afuera, una caja de avería que echa chispas.
+func _spawn_spot(module: String, pos: Vector3, mi: Dictionary, index: int) -> void:
+	var outside := module == ""
+	var parent: Node = estacion if outside else _module(module)
+	var state := {"mision": index, "tiempo": 0.0, "listo": false}
+	var d: MeshInstance3D
+	var s := 1.0 if outside else -signf(pos.y)  # hacia dónde queda el pasillo (el aparato está en el piso o en el techo)
+	if outside:
+		d = estacion._box(parent, Vector3(0.6, 0.35, 0.6), pos, Vector3(0.2, 0.4, 0), estacion.m.panel, true)
+		estacion._box(d, Vector3(0.4, 0.05, 0.4), Vector3(0, 0.19, 0), Vector3.ZERO, estacion.m.vent)
+		estacion._sign(d, mi.etiqueta, Vector3(0, 0.22, 0), Vector3(-PI / 2, 0, 0), 32, Color(0.9, 0.1, 0.05))
+	else:
+		d = estacion._box(parent, Vector3(0.4, 0.2, 0.3), pos, Vector3.ZERO, estacion.m.dark, true)
+		state.bulb = estacion._box(d, Vector3(0.12, 0.06, 0.12), Vector3(0, 0.1 * s, -0.07), Vector3.ZERO, estacion.m.red_light)
+		estacion._sign(d, mi.etiqueta, Vector3(0, 0.105 * s, 0.07), Vector3(-PI / 2 * s, 0, 0), 16, Color(0.9, 0.9, 0.9))
+	var l := estacion._light(d, Vector3(0, (0.6 if outside else 0.3) * s, 0), Color(1, 0.15, 0.1), 0.5, 5.0 if outside else 2.0)
+	state.luz = l
+	if outside:
+		l.light_cull_mask = 2
+		for v in d.find_children("*", "VisualInstance3D", true, false):
+			v.layers = 2  # está afuera: la ilumina la luz del espacio
+		d.layers = 2
+		sparks.append(state)
+	d.get_child(0).set_meta("punto", state)
 	objetos.append(d)
 
 
-func _spawn_repair(pos: Vector3) -> void:
-	var r := estacion._box(estacion, Vector3(0.6, 0.35, 0.6), pos, Vector3(0.2, 0.4, 0), estacion.m.panel, true)
-	estacion._box(r, Vector3(0.4, 0.05, 0.4), Vector3(0, 0.19, 0), Vector3.ZERO, estacion.m.vent)
-	estacion._sign(r, "AVERIA", Vector3(0, 0.22, 0), Vector3(-PI / 2, 0, 0), 32, Color(0.9, 0.1, 0.05))
-	repair_light = OmniLight3D.new()
-	repair_light.position = Vector3(0, 0.6, 0)
-	repair_light.light_color = Color(1, 0.3, 0.1)
-	repair_light.omni_range = 5.0
-	repair_light.light_cull_mask = 2
-	r.add_child(repair_light)
-	for v in r.find_children("*", "VisualInstance3D", true, false):
-		v.layers = 2  # está afuera: la ilumina la luz del espacio
-	r.layers = 2
-	r.get_child(0).set_meta("reparar", true)
-	objetos.append(r)
+func _finish_spot(state: Dictionary) -> void:
+	state.listo = true
+	state.luz.light_color = Color(0.2, 1.0, 0.3)
+	state.luz.light_energy = 0.8
+	if state.has("bulb"):
+		state.bulb.material_override = estacion.m.green_light
+	progreso[state.mision] += 1
 
 
 # ---------------------------------------------------------------- lo que pasa cada momento
@@ -242,36 +264,33 @@ func _physics_process(delta: float) -> void:
 		if click:
 			cargando.queue_free()
 			cargando = null
-			guardadas += 1
-	elif hit and hit.has_meta("aparato"):
-		hint = "CLIC IZQ: " + ("BAJAR" if nivel == 1 else "CAMBIAR" if nivel == 0 else "REINICIAR")
-		if click:
-			var parts: Array = hit.get_meta("aparato")
-			parts[0].material_override = estacion.m.green_light
-			parts[1].light_color = Color(0.2, 1.0, 0.3)
-			hit.remove_meta("aparato")
-			usados += 1
-	elif hit and hit.has_meta("reparar") and not done[2]:
-		if not (done[0] and done[1]):
+			progreso[hit.get_meta("cajon")] += 1
+	elif hit and hit.has_meta("punto") and not hit.get_meta("punto").listo:
+		var state: Dictionary = hit.get_meta("punto")
+		var mi: Dictionary = NIVELES[nivel].misiones[state.mision]
+		if state.mision == 2 and not (done[0] and done[1]):
 			hint = "PRIMERO TERMINA LAS MISIONES 1 Y 2"
+		elif mi.tiempo <= 0.0:
+			hint = "CLIC IZQ: " + mi.verbo
+			if click:
+				_finish_spot(state)
 		else:
-			hint = "MANTEN CLIC IZQ: REPARANDO %d%%" % int(reparado / REPAIR_TIME * 100.0)
+			hint = "MANTEN CLIC IZQ: %s %d%%" % [mi.verbo, int(state.tiempo / mi.tiempo * 100.0)]
 			if clicking:
-				reparado = minf(reparado + delta, REPAIR_TIME)
+				state.tiempo += delta
+				if state.tiempo >= mi.tiempo:
+					_finish_spot(state)
 	elif cargando:
-		hint = "LLEVALO AL CAJON EN %s (RAYAS AMARILLAS)" % NIVELES[nivel].ordenar.cajon[0]
+		var mi: Dictionary = NIVELES[nivel].misiones[0]
+		hint = "LLEVALO AL CAJON EN %s (RAYAS AMARILLAS)" % mi.cajon[0]
 
-	# La avería echa chispas (parpadea) hasta que la arreglas.
-	if repair_light:
-		if done[2]:
-			repair_light.light_color = Color(0.2, 1.0, 0.3)
-			repair_light.light_energy = 0.8
-		else:
-			repair_light.light_energy = 2.0 if fmod(t * 7.0, 1.0) < 0.3 and fmod(t, 1.3) < 0.7 else 0.2
+	# Lo de afuera echa chispas (parpadea) hasta que lo arreglas.
+	for st in sparks:
+		if not st.listo:
+			st.luz.light_energy = 2.0 if fmod(t * 7.0 + st.luz.position.x, 1.0) < 0.3 and fmod(t, 1.3) < 0.7 else 0.2
 
 	# En el agujero negro, si estás afuera y suelto, te va jalando.
-	var lv: Dictionary = NIVELES[nivel]
-	if lv.destino == "agujero" and not estacion.is_inside(player.global_position):
+	if NIVELES[nivel].destino == "agujero" and not estacion.is_inside(player.global_position):
 		hint = "!! LA GRAVEDAD DEL AGUJERO TE JALA !!\n" + hint
 		if not player.holding:
 			player.velocity += Espacio.DIR.normalized() * HOLE_PULL * delta
@@ -309,18 +328,16 @@ func _pick(body: Object) -> void:
 func _summary(short: bool) -> String:
 	var lv: Dictionary = NIVELES[nivel]
 	var done := _done()
-	var lines := [
-		"%s (%d/%d)" % [lv.ordenar.texto, guardadas, total_cosas],
-		"%s (%d/3)" % [lv.tarea.texto, usados],
-		lv.reparar.texto if done[0] and done[1] or done[2] else "BLOQUEADA: TERMINA 1 Y 2 PRIMERO",
-	]
-	var names := ["ORDENAR %d/%d" % [guardadas, total_cosas], "%s %d/3" % [lv.tarea.aparato, usados], "REPARAR AFUERA"]
 	var s := "DIA %d - %s\n" % [nivel + 1, lv.nombre] if short else ""
 	for i in 3:
+		var mi: Dictionary = lv.misiones[i]
+		var count := " %d/%d" % [progreso[i], _goal(i)] if _goal(i) > 1 else ""
 		if short:
-			s += names[i] + (" [X]" if done[i] else " [ ]") + "\n"
+			s += mi.corto + count + (" [X]" if done[i] else " [ ]") + "\n"
+		elif i == 2 and not (done[0] and done[1]):
+			s += "[ ] 3. BLOQUEADA: TERMINA 1 Y 2 PRIMERO\n"
 		else:
-			s += ("[X] " if done[i] else "[ ] ") + "%d. %s\n" % [i + 1, lines[i]]
+			s += ("[X] " if done[i] else "[ ] ") + "%d. %s%s\n" % [i + 1, mi.texto, count]
 	if short and _all_done():
 		s += "VE A LA TERMINAL"
 	return s
@@ -379,9 +396,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_F3:
 		# Truco para probar: salta al siguiente nivel.
-		guardadas = total_cosas
-		usados = 3
-		reparado = REPAIR_TIME
+		progreso = [_goal(0), _goal(1), _goal(2)]
 		_travel()
 
 

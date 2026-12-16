@@ -49,8 +49,11 @@ vec3 disk_color(vec3 hit, vec3 ray_dir, vec3 n) {
 	vec3 u = normalize(cross(n, abs(n.x) < 0.9 ? vec3(1, 0, 0) : vec3(0, 0, 1)));
 	vec3 w = cross(n, u);
 	float ang = atan(dot(hit, w), dot(hit, u));
-	float spin = TIME * 1.6 / pow(r, 1.5);   // lo de adentro gira más rápido
+	float spin = TIME * 7.0 / pow(r, 1.5);   // lo de adentro gira más rápido
 	float swirl = noise2(vec2(r * 3.0, (ang + spin) * 5.0)) * 0.6 + noise2(vec2(r * 9.0, (ang + spin) * 14.0)) * 0.4;
+	// Grumos de gas muy caliente que dan vueltas y se encienden y apagan.
+	float knots = noise2(vec2(r * 2.0 - TIME * 0.3, (ang + spin * 1.2) * 3.0));
+	swirl += smoothstep(0.7, 0.95, knots) * (0.8 + 0.6 * sin(TIME * 3.0 + r));
 	float rings = 0.75 + 0.25 * sin(r * 9.0 + swirl * 3.0);
 	// Caliente y casi blanco adentro, naranja y rojo afuera.
 	vec3 hot = vec3(1.0, 0.93, 0.78);
@@ -62,7 +65,8 @@ vec3 disk_color(vec3 hit, vec3 ray_dir, vec3 n) {
 	vec3 tangent = normalize(cross(n, hit));
 	float beam = 1.0 + 0.45 * dot(tangent, -ray_dir);
 	float edge = smoothstep(0.0, 0.06, x) * smoothstep(1.0, 0.75, x);
-	return col * energy * beam * edge * brillo_disco;
+	float breath = 0.85 + 0.15 * sin(TIME * 0.8) * sin(TIME * 0.31);  // el disco "respira"
+	return col * energy * beam * edge * brillo_disco * breath;
 }
 
 void fragment() {

@@ -36,8 +36,9 @@ void vertex() {
 }
 
 void fragment() {
-	float t = TIME * 0.05;
-	float g = fbm(p * 18.0 + vec3(t, -t, t * 0.7));
+	float t = TIME * 0.15;
+	// Los granos hierven (cambian de forma) y las manchas grandes se arrastran despacio.
+	float g = fbm(p * 18.0 + vec3(t, -t, t * 0.7) + fbm(p * 6.0 + t) * 0.8);
 	float big = fbm(p * 4.0 - vec3(t * 0.3));
 	float spots = smoothstep(0.72, 0.78, fbm(p * 7.0 + 11.0));
 	float mu = clamp(dot(NORMAL, VIEW), 0.0, 1.0);   // 1 en el centro, 0 en el borde
@@ -47,5 +48,5 @@ void fragment() {
 	col *= 0.45 + 0.9 * g * g + 0.2 * big;  // granos más marcados
 	col *= 1.0 - spots * 0.75;
 	col = mix(vec3(0.6, 0.12, 0.02), col, smoothstep(0.0, 0.35, mu));  // borde rojizo
-	ALBEDO = col * intensidad;
+	ALBEDO = col * intensidad * (0.95 + 0.05 * sin(TIME * 0.7));  // late muy suave
 }

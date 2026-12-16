@@ -39,15 +39,24 @@ void vertex() {
 	p = normalize(VERTEX);
 }
 
+// Gira el punto alrededor del eje del planeta.
+vec3 spin(vec3 q, float a) {
+	return vec3(q.x * cos(a) - q.z * sin(a), q.y, q.x * sin(a) + q.z * cos(a));
+}
+
 void fragment() {
-	float n = fbm(p * vec3(3.0, 12.0, 3.0));
+	// Cada franja de nubes corre a su propia velocidad (unas hacia un lado, otras al otro),
+	// como en el Júpiter de verdad: así se ve que la atmósfera se mueve.
+	float flow = TIME * (0.004 + 0.006 * sin(p.y * 26.0));
+	vec3 q = spin(p, TIME * 0.003 + flow);
+	float n = fbm(q * vec3(3.0, 12.0, 3.0) + vec3(0.0, 0.0, TIME * 0.01));
 	float lat = p.y + (n - 0.5) * 0.08;
 	float bands = sin(lat * 26.0) * 0.5 + 0.5;
 	float fine = sin(lat * 71.0 + n * 6.0) * 0.5 + 0.5;
 	vec3 col = mix(color_claro, color_oscuro, bands * 0.85);
 	col = mix(col, color_claro * 1.03, fine * 0.3);
 
-	vec3 spot = normalize(vec3(0.55, -0.35, -0.75));
+	vec3 spot = spin(normalize(vec3(0.55, -0.35, -0.75)), -TIME * 0.003);
 	float sd = length((p - spot) * vec3(1.0, 2.2, 1.0));
 	col = mix(col, color_mancha, smoothstep(0.2, 0.1, sd + (n - 0.5) * 0.08));
 

@@ -2,10 +2,12 @@
 
 Estás dentro de una pequeña estación espacial sin gravedad. Si te impulsas, sigues flotando hasta chocar con algo o agarrarte de cualquier superficie. Cada día tienes **3 misiones** en la terminal verde del puente. Si las cumples, la estación viaja al siguiente lugar: **Día 1 Júpiter → Día 2 el Sol → Día 3 el agujero negro**. Puedes salir por la esclusa a flotar afuera, pero si te sueltas y te alejas demasiado, te pierdes en el espacio y regresas al inicio.
 
-**Las misiones del día** (`misiones.gd`):
-1. **Ordenar:** agarra con clic izquierdo las cosas que flotan (comida, herramientas o muestras) y llévalas a su cajón.
-2. **Una tarea:** encuentra 3 aparatos con luz roja (filtros, escudos o breakers) y úsalos con clic izquierdo.
-3. **Reparar afuera:** se desbloquea al terminar las otras dos. Sal por la esclusa, llega a la avería (luz roja que echa chispas) y mantén el clic izquierdo 3 segundos. En el agujero negro, si estás afuera y suelto, la gravedad te jala.
+**Las misiones del día** (`misiones.gd`) cambian cada día. La tercera siempre es afuera y se desbloquea al terminar las otras dos:
+- **Día 1, Júpiter:** guardar la comida que flota en la cocina, cambiar 3 filtros de aire y reparar el panel solar.
+- **Día 2, el Sol:** 8 segundos de bici en el gimnasio, tomar 3 fotos del Sol desde las ventanas y limpiar 3 paneles solares quemados.
+- **Día 3, agujero negro:** encontrar las 3 fotos perdidas de Ibarra, reiniciar 3 breakers y reparar la luz de la punta de la viga. Si estás afuera y suelto, la gravedad del agujero te jala.
+
+Todo se hace con el **clic izquierdo**: agarras cosas y las llevas a su cajón (rayas amarillas), o usas aparatos (algunos piden mantener el clic).
 
 Arriba a la derecha ves cómo vas. Cuando las tres están listas, ve a la terminal y pulsa **Enter** para viajar.
 

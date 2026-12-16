@@ -111,11 +111,14 @@ func _physics_process(delta: float) -> void:
 		fuel = max(fuel - delta, 0.0)
 
 	var hit := move_and_collide(velocity * delta)
-	if hit:
+	if hit and hit.get_collider() is RigidBody3D:
+		# Las cosas sueltas pesan poco: salen disparadas y tú casi no frenas.
+		var push := -hit.get_normal() * maxf(velocity.dot(-hit.get_normal()), 0.0)
+		hit.get_collider().linear_velocity += push * 1.3
+		velocity -= push * 0.15
+		hit = move_and_collide(hit.get_remainder())
+	if hit and not hit.get_collider() is RigidBody3D:
 		velocity = velocity.bounce(hit.get_normal()) * bounce
-		# Empujamos un poco las cajas sueltas al chocar con ellas.
-		if hit.get_collider() is RigidBody3D:
-			hit.get_collider().apply_central_impulse(-hit.get_normal() * 0.5)
 
 	_update_hud()
 
