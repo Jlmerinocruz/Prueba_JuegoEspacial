@@ -7,6 +7,7 @@ const DIR := Vector3(0.55, -0.6, -0.58)   # hacia dónde está el cuerpo gigante
 @export_enum("jupiter", "sol", "agujero") var destino := "jupiter"
 
 @onready var luz: DirectionalLight3D = $"../Luz"
+@onready var luz_planeta: DirectionalLight3D = $"../LuzPlaneta"   # la luz que rebota en el planeta
 @onready var env: WorldEnvironment = $"../WorldEnvironment"
 
 
@@ -22,26 +23,35 @@ func build(which: String) -> void:
 	var sky_mat := env.environment.sky.sky_material as ShaderMaterial
 	match which:
 		"jupiter":
-			_sphere(6300.0, d * 8000.0, _shader_mat("res://shaders/planeta.gdshader"), 64)
-			# Una luna pequeña, para que veas lo enorme que es el planeta.
+			var planet := _sphere(6300.0, d * 8000.0, _shader_mat("res://shaders/planeta.gdshader"), 256)
+			# El brillo del aire sobre el borde del planeta.
+			# El Sol pega de lado y un poco desde atrás de la estación: debajo de ti es de día,
+			# pero se ve la línea donde empieza la noche del planeta.
+			var sun_travel := (d.cross(Vector3.UP).normalized() * 0.9 + d * 0.45).normalized()
+			var sun_dir := -sun_travel
+			var air := _shader_mat("res://shaders/atmosfera.gdshader")
+			air.set_shader_parameter("radio_planeta", 6300.0)
+			air.set_shader_parameter("dir_sol", sun_dir)
+			planet.material_override.set_shader_parameter("dir_sol", sun_dir)
+			_sphere(6300.0 * 1.06, d * 8000.0, air, 128).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# Una luna pequeña, para que veas lo enorme que es el planeta: roca gris-amarilla con cráteres.
 			var moon_mat := StandardMaterial3D.new()
-			moon_mat.albedo_color = Color(0.75, 0.68, 0.45)
+			moon_mat.albedo_color = Color(0.8, 0.72, 0.52)
+			moon_mat.albedo_texture = _noise_tex(0.02, false)
+			moon_mat.normal_enabled = true
+			moon_mat.normal_texture = _noise_tex(0.05, true)
 			moon_mat.roughness = 1.0
-			_sphere(110.0, Vector3(-0.35, 0.25, -1.0).normalized() * 3500.0, moon_mat, 16)
+			_sphere(110.0, Vector3(-0.35, 0.25, -1.0).normalized() * 3500.0, moon_mat, 64)
 			# El Sol está muy lejos: ilumina a Júpiter de lado (se ve medio planeta en sombra).
-			_aim_light(d.cross(Vector3.UP).normalized() - d * 0.6, Color(1.0, 0.95, 0.88), 1.0, true)
+			_aim_light(sun_travel, Color(1.0, 0.96, 0.9), 2.2, true)
+			# El lado de día de Júpiter alumbra la estación desde abajo, con su color crema.
+			_aim(luz_planeta, -d, Color(0.95, 0.8, 0.6), 0.3)
 			sky_mat.set_shader_parameter("brillo_estrellas", 0.8)
 		"sol":
 			var sun := _sphere(7000.0, d * 8500.0, _shader_mat("res://shaders/sol.gdshader"), 64)
-			var corona := MeshInstance3D.new()
-			var q := QuadMesh.new()
-			q.size = Vector2.ONE * (7000.0 * 2.0 / 0.76)
-			corona.mesh = q
-			corona.material_override = _shader_mat("res://shaders/corona.gdshader")
-			corona.layers = 2
-			corona.position = sun.position
-			add_child(corona)
-			_aim_light(-d, Color(1.0, 0.82, 0.6), 1.5, false)
+			# La corona va en una esfera enorme alrededor del Sol, vista por dentro.
+			_sphere(40000.0, sun.position, _shader_mat("res://shaders/corona.gdshader"), 32).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_aim_light(-d, Color(1.0, 0.88, 0.72), 4.0, false)
 			sky_mat.set_shader_parameter("brillo_estrellas", 0.5)
 		"agujero":
 			var rs := 1700.0
@@ -55,7 +65,7 @@ func build(which: String) -> void:
 			mat.set_shader_parameter("normal_disco", n)
 			_sphere(rs * radius, d * 21500.0, mat, 48)
 			# La única luz es el brillo naranja del disco, muy tenue.
-			_aim_light(-d, Color(1.0, 0.6, 0.3), 0.35, false)
+			_aim_light(-d, Color(1.0, 0.6, 0.3), 0.6, false)
 			sky_mat.set_shader_parameter("brillo_estrellas", 1.0)
 
 
@@ -69,9 +79,25 @@ func _sphere(radius: float, pos: Vector3, mat: Material, segments: int) -> MeshI
 	mi.mesh = sm
 	mi.material_override = mat
 	mi.position = pos
-	mi.layers = 2
+	mi.layers = 4  # capa de los cuerpos gigantes (la luz que rebota en el planeta no los ilumina)
 	add_child(mi)
 	return mi
+
+
+func _noise_tex(freq: float, normal: bool) -> NoiseTexture2D:
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_CELLULAR
+	n.frequency = freq
+	n.fractal_type = FastNoiseLite.FRACTAL_FBM
+	n.fractal_octaves = 6
+	var t := NoiseTexture2D.new()
+	t.width = 1024
+	t.height = 512
+	t.seamless = true
+	t.noise = n
+	t.as_normal_map = normal
+	t.bump_strength = 6.0
+	return t
 
 
 func _shader_mat(path: String) -> ShaderMaterial:
@@ -82,9 +108,15 @@ func _shader_mat(path: String) -> ShaderMaterial:
 
 ## Apunta la luz del espacio: "travel" es hacia dónde viaja la luz.
 func _aim_light(travel: Vector3, color: Color, energy: float, show_in_sky: bool) -> void:
+	_aim(luz, travel, color, energy)
+	luz_planeta.visible = false  # solo Júpiter la prende (después de esto)
+	luz.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY if show_in_sky else DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+
+
+func _aim(l: DirectionalLight3D, travel: Vector3, color: Color, energy: float) -> void:
 	travel = travel.normalized()
 	var up := Vector3.UP if absf(travel.y) < 0.95 else Vector3.RIGHT
-	luz.global_transform = Transform3D(Basis.looking_at(travel, up), Vector3.ZERO)
-	luz.light_color = color
-	luz.light_energy = energy
-	luz.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY if show_in_sky else DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	l.global_transform = Transform3D(Basis.looking_at(travel, up), Vector3.ZERO)
+	l.light_color = color
+	l.light_energy = energy
+	l.visible = true

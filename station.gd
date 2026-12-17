@@ -11,7 +11,6 @@ const R_OUT := 1.9   # radio exterior de los módulos (casco)
 const R_IN := 1.6    # radio interior (la pared)
 const RACK := 1.2    # distancia del centro a la cara de los paneles: el pasillo mide 2.4 m
 const NODE_R := 2.0  # radio interior de los nodos (esferas)
-const FONT := preload("res://ui/fuente/VT323-Regular.ttf")
 
 var rng := RandomNumberGenerator.new()
 var shells: CSGCombiner3D    # todo lo sólido del casco
@@ -28,8 +27,10 @@ var used_dirs := {}          # qué salidas de cada nodo ya tienen módulo
 var vents := []              # rejillas que se deslizan al acercarte: [media rejilla, centro del hueco, posición cerrada, hacia dónde se corre]
 var zones := []              # el espacio de adentro, como tubos: [inicio, fin, radio] (para saber si estás afuera)
 
-# Materiales estilo PS1 (ver shaders/psx.gdshader)
+# Materiales realistas (texturas en texturas/, hechas con herramientas/generar_texturas.py)
 var m := {}
+var glows := {}             # material que brilla -> su brillo normal (para el apagón)
+var apagon := false          # true = se fue la luz: solo alumbra lo de afuera
 
 
 func _ready() -> void:
@@ -70,7 +71,7 @@ func _process(delta: float) -> void:
 			l.get_child(0).visible = on
 		elif l.has_meta("flicker"):
 			# Un foco viejo que falla de vez en cuando.
-			l.light_energy = 0.0 if fmod(t, 4.3) > 3.9 and fmod(t * 13.0, 1.0) > 0.4 else 0.55
+			l.light_energy = 0.0 if fmod(t, 4.3) > 3.9 and fmod(t * 13.0, 1.0) > 0.4 else 1.6
 
 
 func _build_station() -> void:
@@ -96,6 +97,7 @@ func _build_station() -> void:
 	var ext := CSGCombiner3D.new()
 	ext.name = "CascoExterior"
 	ext.layers = 2
+	ext.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED  # que no se cuele el sol por las paredes
 	ext.material_override = m.hull
 	add_child(ext)
 	ext_shells = CSGCombiner3D.new()
@@ -151,7 +153,8 @@ func _node(label_text: String, pos: Vector3) -> void:
 	hub.name = label_text.replace(" ", "")
 	hub.position = pos
 	details.add_child(hub)
-	_light(hub, Vector3(0, 0.6, 0), Color(1.0, 0.92, 0.8), 0.8, 5.0)
+	_haze(hub, Vector3.ZERO, Vector3.ONE * NODE_R * 2.0, RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID)
+	_light(hub, Vector3(0, 0.6, 0), Color(1.0, 0.97, 0.93), 1.2, 5.0)
 
 
 ## Un módulo es un tubo que sale de un nodo hacia "dir".
@@ -169,6 +172,7 @@ func _module(label_text: String, from: Vector3, dir: Vector3, length: float, win
 	root.transform = Transform3D(Basis.looking_at(-dir, up), from + dir * 1.8)
 	var xf := root.transform
 
+	_haze(root, Vector3(0, 0, length / 2.0), Vector3(3.2, 3.2, length + 1.0), RenderingServer.FOG_VOLUME_SHAPE_BOX)
 	var capped := kind != "cupula" and to_node == ""
 	# Los tubos empiezan un poco dentro del nodo para que la unión quede bien sellada.
 	_csg_tube(shells, R_OUT, -0.6, length + (0.3 if capped else 0.0), xf, m.hidden)
@@ -221,7 +225,7 @@ func _module(label_text: String, from: Vector3, dir: Vector3, length: float, win
 		_rails(root, 0.6, run_end)
 
 	# Luces del techo.
-	var light_color := Color(1.0, 0.93, 0.82)
+	var light_color := Color(1.0, 0.97, 0.93)  # luz LED, casi blanca
 	match kind:
 		"invernadero": light_color = Color(1.0, 0.45, 0.9)
 		"puente": light_color = Color(0.6, 1.0, 0.7)
@@ -231,7 +235,9 @@ func _module(label_text: String, from: Vector3, dir: Vector3, length: float, win
 	var lz := 1.2
 	var count := 0
 	while lz < length - 0.3:
-		var l := _light(root, Vector3(0, 0.9, lz), light_color, 0.8, 4.0)
+		var l := _light(root, Vector3(0, 0.95, lz), light_color, 1.6, 5.0)
+		# La lámpara: un panel de luz en el techo.
+		_box(root, Vector3(0.5, 0.025, 0.3), Vector3(0, RACK - 0.005, lz), Vector3.ZERO, m.ceiling_lamp)
 		if kind == "almacen" and count == 1:
 			l.set_meta("flicker", true)
 			l.add_to_group("luz_especial")
@@ -292,7 +298,7 @@ func _cupola(root: Node3D, xf: Transform3D, length: float) -> void:
 		var hole := CSGCylinder3D.new()
 		hole.radius = 0.62 if i == 0 else 0.48
 		hole.height = 1.2
-		hole.sides = 12  # pocas caras: estilo PS1
+		hole.sides = 48
 		hole.material = m.metal
 		hole.transform = xf * Transform3D(_basis_y_to(d), Vector3(0, 0, length) + d * 1.75)
 		holes.add_child(hole)
@@ -303,8 +309,8 @@ func _cupola(root: Node3D, xf: Transform3D, length: float) -> void:
 	sm.radius = 1.75
 	sm.height = 1.75
 	sm.is_hemisphere = true
-	sm.radial_segments = 16
-	sm.rings = 6
+	sm.radial_segments = 64
+	sm.rings = 16
 	var all_faces := sm.get_faces()
 	var dome_faces := PackedVector3Array()
 	var st := SurfaceTool.new()
@@ -343,7 +349,7 @@ func _airlock(root: Node3D, length: float) -> void:
 	var hole := CSGCylinder3D.new()
 	hole.radius = 1.0
 	hole.height = 1.0
-	hole.sides = 12
+	hole.sides = 48
 	hole.material = m.metal
 	hole.transform = root.transform * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0, length + 0.15))
 	holes.add_child(hole)
@@ -535,7 +541,7 @@ func _dorm_extras(root: Node3D, xf: Transform3D, length: float) -> void:
 	var wall := CSGCylinder3D.new()
 	wall.radius = R_IN + 0.05
 	wall.height = 0.12
-	wall.sides = 16
+	wall.sides = 64
 	wall.material = m.panel2
 	wall.transform = xf * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0, 0.55))
 	walls.add_child(wall)
@@ -667,7 +673,7 @@ func _porthole(root: Node3D, xf: Transform3D, side: Vector3, z: float, r: float)
 	var hole := CSGCylinder3D.new()
 	hole.radius = r
 	hole.height = 1.0
-	hole.sides = 10  # ventanas de pocos lados, como en los juegos viejos
+	hole.sides = 40
 	hole.material = m.metal
 	hole.transform = xf * Transform3D(Basis(Vector3.BACK, PI / 2), side * 1.75 + Vector3(0, 0, z))
 	holes.add_child(hole)
@@ -681,7 +687,7 @@ func _end_window(root: Node3D, xf: Transform3D, length: float, r: float) -> void
 	var hole := CSGCylinder3D.new()
 	hole.radius = r
 	hole.height = 1.0
-	hole.sides = 10
+	hole.sides = 48
 	hole.material = m.metal
 	hole.transform = xf * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0, length + 0.15))
 	holes.add_child(hole)
@@ -737,6 +743,7 @@ func _exterior(n1: Vector3, n2: Vector3) -> void:
 	flood.light_energy = 0.8
 	flood.omni_range = 9.0
 	flood.light_cull_mask = 2  # solo ilumina lo de afuera
+	flood.shadow_enabled = true
 	outside.add_child(flood)
 	_box(outside, Vector3(0.3, 0.15, 0.2), lock_end + Vector3(-0.5, 1.95, 0), Vector3(0, 0, 0.3), m.lamp)
 	for zz in [-0.6, 0.6]:
@@ -760,7 +767,9 @@ func _blink_light(parent: Node, pos: Vector3, color: Color, offset: float) -> vo
 	l.set_meta("blink", offset)
 	l.add_to_group("luz_especial")
 	parent.add_child(l)
-	var bulb := _sphere(l, 0.08, Vector3.ZERO, _psx("", color, 1.0, color, 3.0))
+	var bulb_mat := _mat("", color, 1.0, color, 6.0)
+	glows.erase(bulb_mat)  # está afuera: no se apaga con la estación
+	var bulb := _sphere(l, 0.08, Vector3.ZERO, bulb_mat)
 	bulb.layers = 2
 
 
@@ -814,74 +823,120 @@ func _rigid(pos: Vector3, spin: Vector3, mass: float, size: Vector3) -> RigidBod
 # ---------------------------------------------------------------- ayudantes
 
 func _make_materials() -> void:
-	m.panel = _psx("panel_blanco", Color.WHITE, 1.0)
-	m.panel2 = _psx("panel_crema", Color.WHITE, 1.0)
-	m.wall = _psx("pared_acolchada", Color.WHITE, 1.0, Color.BLACK, 0.0, false, Vector2(16, 6))
-	m.hull = _psx("casco", Color.WHITE, 1.0, Color.BLACK, 0.0, false, Vector2(12, 4))
-	# La cara de afuera del casco "de adentro" no se dibuja: la tapa la copia exterior.
-	# Si se dibujan las dos, tiemblan distinto (estilo PS1) y salen parpadeos negros.
+	glows.clear()
+	m.panel = _mat("panel_blanco", Color.WHITE, 1.0)
+	m.panel2 = _mat("panel_crema", Color.WHITE, 1.0)
+	m.wall = _mat("pared_acolchada", Color.WHITE, 1.0, Color.BLACK, 0.0, false, Vector2(6, 3))
+	m.hull = _mat("casco", Color.WHITE, 1.0, Color.BLACK, 0.0, false, Vector2(12, 4))
+	# La cara de afuera del casco "de adentro" no se dibuja: la tapa la copia exterior,
+	# que solo ilumina la luz del espacio (así las lámparas de adentro no alumbran el casco por fuera).
 	var invisible := Shader.new()
 	invisible.code = "shader_type spatial;\nrender_mode unshaded;\nvoid fragment() { discard; }"
 	m.hidden = ShaderMaterial.new()
 	m.hidden.shader = invisible
-	m.vent = _psx("rejilla", Color.WHITE, 0.6)
-	m.stripes = _psx("franjas", Color.WHITE, 0.4)
-	m.metal = _psx("metal", Color.WHITE, 0.5)
-	m.dark = _psx("metal", Color(0.25, 0.26, 0.3), 0.5)
-	m.rail = _psx("metal", Color(1.6, 1.2, 0.2), 0.5)
-	m.red = _psx("metal", Color(1.4, 0.3, 0.25), 0.5)
-	m.blue = _psx("metal", Color(0.4, 0.6, 1.3), 0.5)
-	m.beak = _psx("metal", Color(1.8, 0.8, 0.2), 0.5)
-	m.fabric = _psx("tela", Color.WHITE, 0.5)
-	m.fabric_white = _psx("tela", Color(1.2, 1.2, 1.25), 0.5, Color.BLACK, 0.0, false)
-	m.bag_blue = _psx("saco_azul", Color.WHITE, 1.0, Color.BLACK, 0.0, false, Vector2(2, 2))
-	m.bag_red = _psx("saco_rojo", Color.WHITE, 1.0, Color.BLACK, 0.0, false, Vector2(2, 2))
-	m.leaf = _psx("hoja", Color.WHITE, 0.25)
-	m.photo = _psx("foto", Color.WHITE, 0.16)
-	m.note = _psx("", Color(1.0, 0.92, 0.45), 1.0)
-	m.tape = _psx("", Color(0.85, 0.85, 0.8), 1.0)
-	m.food_a = _psx("tela", Color(1.2, 0.5, 0.3), 0.15)
-	m.food_b = _psx("tela", Color(0.5, 0.9, 0.5), 0.15)
-	m.screen_green = _psx("pantalla_verde", Color.WHITE, 0.4, Color(0.6, 1.0, 0.7), 2.0)
-	m.terminal = _psx("", Color(0.02, 0.06, 0.03), 1.0, Color(0.1, 0.5, 0.2), 0.6)
-	m.screen_blue = _psx("pantalla_azul", Color.WHITE, 0.4, Color(0.6, 0.8, 1.0), 2.0)
-	m.map = _psx("mapa", Color.WHITE, 0.7, Color(0.6, 0.9, 1.0), 2.0)
-	m.strip = _psx("", Color(0.55, 0.55, 0.52), 1.0, Color(1.0, 0.95, 0.85), 0.35)
-	m.strip_pink = _psx("", Color(0.55, 0.4, 0.5), 1.0, Color(1.0, 0.4, 0.9), 0.45)
-	m.lamp = _psx("", Color(1, 1, 1), 1.0, Color(1.0, 0.8, 0.5), 1.5)
-	m.oven = _psx("rejilla", Color.WHITE, 0.3, Color(1.0, 0.5, 0.2), 1.0)
-	m.green_light = _psx("", Color(1, 1, 1), 1.0, Color(0.2, 1.0, 0.3), 3.0)
-	m.glass_tube = _psx("", Color(0.7, 0.9, 1.0), 1.0, Color(0.3, 0.5, 0.6), 0.5)
-	m.red_light = _psx("", Color(1, 1, 1), 1.0, Color(1.0, 0.1, 0.05), 3.0)
-	m.visor = _psx("", Color(0.6, 0.45, 0.2), 1.0, Color(0.9, 0.6, 0.2), 0.3)
-	m.solar = _psx("solar", Color.WHITE, 0.8, Color(0.2, 0.3, 0.8), 0.15)
-	# El vidrio no se dibuja (solo choca): el azul transparente se veía encima del marco.
-	m.glass = m.hidden
+	m.vent = _mat("rejilla", Color.WHITE, 0.6)
+	m.stripes = _mat("franjas", Color.WHITE, 0.4)
+	m.metal = _mat("metal", Color.WHITE, 0.5)
+	m.dark = _mat("metal", Color(0.22, 0.23, 0.26), 0.5, Color.BLACK, 0.0, true, Vector2.ONE, 0.6)
+	m.rail = _mat("metal", Color(0.95, 0.72, 0.12), 0.5, Color.BLACK, 0.0, true, Vector2.ONE, 0.0)  # pintura amarilla
+	m.red = _mat("metal", Color(0.75, 0.1, 0.08), 0.5, Color.BLACK, 0.0, true, Vector2.ONE, 0.0)
+	m.blue = _mat("metal", Color(0.12, 0.25, 0.7), 0.5, Color.BLACK, 0.0, true, Vector2.ONE, 0.0)
+	m.beak = _mat("", Color(1.0, 0.45, 0.05), 1.0)
+	m.fabric = _mat("tela", Color.WHITE, 0.5)
+	m.fabric_white = _mat("tela", Color(1.1, 1.1, 1.12), 0.5, Color.BLACK, 0.0, false)
+	m.bag_blue = _mat("saco_azul", Color.WHITE, 1.0, Color.BLACK, 0.0, false, Vector2(2, 2))
+	m.bag_red = _mat("saco_rojo", Color.WHITE, 1.0, Color.BLACK, 0.0, false, Vector2(2, 2))
+	m.leaf = _mat("hoja", Color.WHITE, 0.25)
+	m.photo = _mat("foto", Color.WHITE, 0.16)
+	m.note = _mat("", Color(1.0, 0.9, 0.4), 1.0)
+	m.tape = _mat("", Color(0.75, 0.75, 0.72), 1.0)
+	m.food_a = _mat("tela", Color(1.0, 0.45, 0.25), 0.15)
+	m.food_b = _mat("tela", Color(0.45, 0.8, 0.4), 0.15)
+	m.screen_green = _mat("pantalla_verde", Color.WHITE, 0.4, Color.WHITE, 1.6)
+	m.terminal = _mat("", Color(0.02, 0.05, 0.03), 1.0, Color(0.1, 0.5, 0.2), 0.5)
+	m.screen_blue = _mat("pantalla_azul", Color.WHITE, 0.4, Color.WHITE, 1.6)
+	m.map = _mat("mapa", Color.WHITE, 0.7, Color.WHITE, 1.8)
+	m.strip = _mat("", Color(0.9, 0.9, 0.88), 1.0, Color(1.0, 0.95, 0.85), 2.5)
+	m.strip_pink = _mat("", Color(0.9, 0.7, 0.85), 1.0, Color(1.0, 0.4, 0.9), 2.5)
+	m.lamp = _mat("", Color(1, 1, 1), 1.0, Color(1.0, 0.85, 0.65), 6.0)
+	m.ceiling_lamp = _mat("", Color(1, 1, 1), 1.0, Color(1.0, 0.95, 0.88), 5.0)
+	m.oven = _mat("rejilla", Color.WHITE, 0.3, Color(1.0, 0.45, 0.15), 1.5)
+	m.green_light = _mat("", Color(1, 1, 1), 1.0, Color(0.2, 1.0, 0.3), 5.0)
+	m.glass_tube = _mat("", Color(0.7, 0.9, 1.0), 1.0, Color(0.3, 0.5, 0.6), 0.8)
+	m.red_light = _mat("", Color(1, 1, 1), 1.0, Color(1.0, 0.1, 0.05), 5.0)
+	m.visor = _mat("", Color(0.5, 0.35, 0.1), 1.0, Color.BLACK, 0.0, true, Vector2.ONE, 1.0, 0.05)  # visera dorada
+	m.solar = _mat("solar", Color.WHITE, 0.8)
+	# Vidrio de verdad: casi transparente, con reflejos. No da sombra: la luz de afuera entra por las ventanas.
+	var glass := StandardMaterial3D.new()
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color = Color(0.75, 0.85, 0.9, 0.07)
+	glass.roughness = 0.03
+	glass.metallic_specular = 1.0
+	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.glass = glass
 
 
-func _psx(tex: String, color: Color, uv_scale: float, glow := Color.BLACK, glow_energy := 0.0, box_mapping := true, repeat := Vector2.ONE) -> ShaderMaterial:
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://shaders/psx.gdshader")
+## Material con texturas de verdad (color, relieve y rugosidad/metal).
+## uv_scale: metros que ocupa la textura (si box_mapping); repeat: repeticiones (si no).
+## metal / rough: si no son -1, reemplazan lo que dice la textura.
+func _mat(tex: String, color: Color, uv_scale: float, glow := Color.BLACK, glow_energy := 0.0, box_mapping := true, repeat := Vector2.ONE, metal := -1.0, rough := -1.0) -> BaseMaterial3D:
+	var mat := ORMMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.5
 	if tex != "":
-		mat.set_shader_parameter("textura", load("res://texturas/%s.png" % tex))
-	mat.set_shader_parameter("color", color)
-	mat.set_shader_parameter("escala_uv", uv_scale)
-	mat.set_shader_parameter("usa_caja", box_mapping)
-	mat.set_shader_parameter("repetir", repeat)
-	mat.set_shader_parameter("brillo", glow)
-	mat.set_shader_parameter("intensidad_brillo", glow_energy)
+		var albedo: Texture2D = load("res://texturas/%s_color.png" % tex)
+		mat.albedo_texture = albedo
+		mat.normal_enabled = true
+		mat.normal_texture = load("res://texturas/%s_normal.png" % tex)
+		mat.orm_texture = load("res://texturas/%s_orm.png" % tex)
+		mat.roughness = 1.0
+		mat.metallic = 1.0
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		if glow_energy > 0.0:
+			mat.emission_texture = albedo
+	if metal >= 0.0:
+		mat.metallic = metal
+	if rough >= 0.0:
+		mat.roughness = rough
+	if box_mapping:
+		mat.uv1_triplanar = true
+		mat.uv1_triplanar_sharpness = 6.0
+		mat.uv1_scale = Vector3.ONE / uv_scale
+	else:
+		mat.uv1_scale = Vector3(repeat.x, repeat.y, 1.0)
+	if glow_energy > 0.0:
+		mat.emission_enabled = true
+		mat.emission = glow
+		mat.emission_energy_multiplier = glow_energy
+		glows[mat] = glow_energy
 	return mat
+
+
+## Se va (o regresa) la luz de la estación: se apagan las lámparas, las pantallas y las tiras de luz.
+## Solo queda la luz que entra por las ventanas (del planeta, del Sol o del disco del agujero negro).
+func set_apagon(on: bool) -> void:
+	apagon = on
+	for l in get_tree().get_nodes_in_group("luz_interior"):
+		if l.light_cull_mask == 1:  # las de afuera (misiones afuera) no son de la estación
+			l.visible = not on
+	for mat in glows:
+		mat.emission_energy_multiplier = 0.0 if on else glows[mat]
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not Engine.is_editor_hint() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5:
+		set_apagon(not apagon)  # para probar: F5 = se va la luz
 
 
 func _sign(parent: Node, text: String, pos: Vector3, rot: Vector3, size: int, color: Color) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
-	l.font = FONT
-	l.font_size = size
-	l.pixel_size = 0.004
+	l.font_size = size * 2
+	l.pixel_size = 0.0018
 	l.outline_size = 0
 	l.modulate = color
-	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	l.shaded = true  # pintado en la pared: en el apagón no se ve
+	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	l.position = pos
 	l.rotation = rot
 	parent.add_child(l)
@@ -892,7 +947,7 @@ func _csg_tube(parent: Node, r: float, z0: float, z1: float, xf: Transform3D, ma
 	var c := CSGCylinder3D.new()
 	c.radius = r
 	c.height = z1 - z0
-	c.sides = 16  # tubos de pocos lados: estilo PS1
+	c.sides = 64
 	c.material = mat
 	c.transform = xf * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0, (z0 + z1) / 2.0))
 	parent.add_child(c)
@@ -907,9 +962,9 @@ func _csg_tube(parent: Node, r: float, z0: float, z1: float, xf: Transform3D, ma
 func _csg_sphere(parent: Node, r: float, pos: Vector3, mat: Material) -> void:
 	var s := CSGSphere3D.new()
 	s.radius = r
-	s.radial_segments = 16
-	s.rings = 10
-	s.smooth_faces = false
+	s.radial_segments = 64
+	s.rings = 32
+	s.smooth_faces = true
 	s.material = mat
 	s.position = pos
 	parent.add_child(s)
@@ -961,7 +1016,7 @@ func _cyl(parent: Node, r: float, h: float, pos: Vector3, rot: Vector3, mat: Mat
 	cm.top_radius = r
 	cm.bottom_radius = r
 	cm.height = h
-	cm.radial_segments = 8
+	cm.radial_segments = clampi(int(r * 300.0), 12, 48)
 	cm.rings = 1
 	mi.mesh = cm
 	mi.position = pos
@@ -976,8 +1031,8 @@ func _sphere(parent: Node, r: float, pos: Vector3, mat: Material) -> MeshInstanc
 	var sm := SphereMesh.new()
 	sm.radius = r
 	sm.height = r * 2.0
-	sm.radial_segments = 8
-	sm.rings = 4
+	sm.radial_segments = 32
+	sm.rings = 16
 	mi.mesh = sm
 	mi.position = pos
 	mi.material_override = mat
@@ -990,8 +1045,8 @@ func _capsule(parent: Node, r: float, h: float, pos: Vector3, rot: Vector3, mat:
 	var cm := CapsuleMesh.new()
 	cm.radius = r
 	cm.height = h
-	cm.radial_segments = 8
-	cm.rings = 2
+	cm.radial_segments = 24
+	cm.rings = 8
 	mi.mesh = cm
 	mi.position = pos
 	mi.rotation = rot
@@ -1006,8 +1061,8 @@ func _ring(parent: Node, pos: Vector3, r_in: float, r_out: float, mat: Material)
 	var tm := TorusMesh.new()
 	tm.inner_radius = r_in
 	tm.outer_radius = r_out
-	tm.rings = 16
-	tm.ring_segments = 6
+	tm.rings = 64
+	tm.ring_segments = 12
 	mi.mesh = tm
 	mi.position = pos
 	mi.rotation = Vector3(PI / 2, 0, 0)
@@ -1022,9 +1077,31 @@ func _light(parent: Node, pos: Vector3, color: Color, energy: float, light_range
 	l.light_color = color
 	l.light_energy = energy
 	l.omni_range = light_range
-	l.omni_attenuation = 1.2
+	l.omni_attenuation = 1.0
+	l.light_cull_mask = 1  # solo adentro: no alumbra el casco por fuera
+	l.shadow_enabled = true
+	l.shadow_bias = 0.03
+	l.shadow_normal_bias = 1.0
+	l.light_size = 0.15  # sombras suaves, como de lámpara de panel
+	l.add_to_group("luz_interior")
 	parent.add_child(l)
 	return l
+
+
+## Un poquito de polvo en el aire: hace visibles los rayos de luz que entran por las ventanas.
+func _haze(parent: Node, pos: Vector3, size: Vector3, shape: int) -> void:
+	if not m.has("haze"):
+		var fm := FogMaterial.new()
+		fm.density = 0.035
+		fm.albedo = Color(0.95, 0.95, 0.95)
+		fm.edge_fade = 0.3
+		m.haze = fm
+	var f := FogVolume.new()
+	f.shape = shape as RenderingServer.FogVolumeShape
+	f.size = size
+	f.position = pos
+	f.material = m.haze
+	parent.add_child(f)
 
 
 func _basis_y_to(d: Vector3) -> Basis:

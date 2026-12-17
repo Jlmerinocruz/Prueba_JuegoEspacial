@@ -16,7 +16,7 @@ Arriba a la derecha ves cómo vas. Cuando las tres están listas, ve a la termin
 - Nodo 1: **HAB** (donde empiezas; lleva al Nodo 3), **LAB-1** (laboratorio que lleva al Nodo 2), **COCINA** (hacia arriba) y **ESCLUSA** (a la izquierda; la puerta se abre sola al acercarte y da al espacio).
 - Nodo 2: **CUPULA** (para ver el cuerpo gigante), **INVERNADERO** (luz rosa y plantas), **ALMACEN**, **GIMNASIO** (hacia abajo) y **COMMS** (hacia arriba).
 
-**Estilo PS1:** el juego se dibuja a 480×270 y se agranda, los vértices lejanos tiemblan un poco, las texturas son pixel art y la pantalla tiene pocos colores con tramado. Todo eso está en `shaders/psx.gdshader` y `shaders/post_ps1.gdshader`.
+**Gráficos realistas:** resolución completa, materiales con relieve, rugosidad y metal (texturas de 1024 px hechas con `herramientas/generar_texturas.py`), sombras suaves, luz que rebota en las paredes (SDFGI + SSIL), reflejos, polvo en el aire que deja ver los rayos de luz de las ventanas y exposición automática (como el ojo: adentro se ajusta a la luz de las lámparas, afuera al Sol). La luz del planeta y del Sol entra de verdad por las ventanas: si se va la luz (**F5**), solo queda esa.
 
 **Título y sonido:** al abrir el juego ves la estación flotando frente al planeta de tu partida, con música lenta. **Juego nuevo** empieza en el Día 1 y **Continuar partida** sigue en el día donde te quedaste (se guarda solo al empezar cada día). Dentro de la estación hay un zumbido eléctrico y un fondo oscuro muy bajo; afuera no se oye **nada**. La música y los efectos (`sonidos/`) están hechos con código en `herramientas/generar_sonidos.py`: si cambias algo ahí, córrelo con Python para volver a crearlos. `sonido.gd` decide qué suena y cuándo.
 
@@ -42,17 +42,18 @@ Arriba a la derecha ves cómo vas. Cuando las tres están listas, ve a la termin
 | Usar / agarrar cosas | **Clic izquierdo** (en la terminal, en las cosas sueltas, en los cajones y aparatos). Para reparar, mantenlo |
 | Viajar al siguiente lugar | **Enter** en la terminal, con las 3 misiones listas |
 | Truco para probar | **F3** salta al siguiente nivel |
+| Apagón (para probar) | **F5** se va / regresa la luz de la estación |
 | Propulsor de emergencia | **Espacio** (Shift + Espacio para ir hacia atrás). Se recarga al agarrarte |
 | Liberar el ratón | Esc (haz clic en la ventana para volver) |
 
 ## Archivos
 
-- `main.tscn`: la escena principal: luz, cielo, filtro PS1, estación, jugador y misiones.
+- `main.tscn`: la escena principal: luz del Sol, luz que rebota del planeta, cielo, estación, jugador y misiones.
 - `espacio.gd`: arma lo que hay afuera según el nivel (Júpiter, Sol o agujero negro) y apunta la luz.
 - `misiones.gd`: las misiones, los niveles y la terminal verde. En `NIVELES` puedes cambiar qué hay que hacer en cada día y dónde.
 - `station.gd`: construye la estación con código. En `_build_station()` cada línea `_module(...)` es un módulo: puedes cambiar su largo, ventanas o agregar más.
-- `texturas/`: texturas pixel art de 32×32 (puedes editarlas en cualquier programa de dibujo).
-- `shaders/`: el estilo PS1, el cielo con estrellas, Júpiter, el Sol con su corona y el agujero negro (`agujero_negro.gdshader` dobla la luz de verdad, como en Interstellar).
+- `texturas/`: por cada material, `_color`, `_normal` (relieve) y `_orm` (sombra en huecos, rugosidad, metal). Se generan con `python3 herramientas/generar_texturas.py`.
+- `shaders/`: el cielo con estrellas, la atmósfera de Júpiter, Júpiter, el Sol con su corona y el agujero negro (`agujero_negro.gdshader` dobla la luz de verdad, como en Interstellar).
 - `player.tscn` / `player.gd`: el astronauta y toda la lógica de gravedad cero.
 - `ui/`: los dibujos de la mano y la fuente retro VT323 (licencia libre OFL, en `ui/fuente/OFL.txt`).
 

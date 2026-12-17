@@ -1,15 +1,21 @@
-// Superficie del Sol: granos que hierven, manchas, y el borde más oscuro y rojizo.
+// La superficie del Sol de cerca: miles de granos de plasma que hierven (celdas brillantes
+// con orillas oscuras), manchas solares con su centro negro y su orilla rayada, zonas
+// brillantes cerca del borde y el borde más oscuro y rojizo, como en las fotos de verdad.
+// Brilla más que blanco: el resplandor (glow) y la exposición de la cámara hacen que deslumbre.
 shader_type spatial;
-render_mode unshaded, fog_disabled;
+render_mode unshaded, fog_disabled, shadows_disabled;
 
-uniform float intensidad = 1.1;   // qué tanto brilla (bajo para que no deslumbre)
+uniform float intensidad = 7.0;
 
 varying vec3 p;
 
+vec3 hash3(vec3 q) {
+	q = vec3(dot(q, vec3(127.1, 311.7, 74.7)), dot(q, vec3(269.5, 183.3, 246.1)), dot(q, vec3(113.5, 271.9, 124.6)));
+	return fract(sin(q) * 43758.5453);
+}
+
 float hash(vec3 q) {
-	q = fract(q * 0.3183099 + 0.1);
-	q *= 17.0;
-	return fract(q.x * q.y * q.z * (q.x + q.y + q.z));
+	return hash3(q).x;
 }
 
 float noise(vec3 x) {
@@ -20,15 +26,36 @@ float noise(vec3 x) {
 	           mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 
-float fbm(vec3 x) {
+float fbm(vec3 x, int oct) {
 	float v = 0.0;
 	float a = 0.5;
-	for (int i = 0; i < 5; i++) {
+	for (int i = 0; i < oct; i++) {
 		v += a * noise(x);
-		x *= 2.03;
+		x = x * 2.07 + 3.1;
 		a *= 0.5;
 	}
 	return v;
+}
+
+// Granos: distancia a la orilla de la celda más cercana (celdas de Voronoi que se mueven).
+float granules(vec3 x, float t) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	float d1 = 8.0;
+	float d2 = 8.0;
+	for (int k = 0; k < 27; k++) {
+		vec3 o = vec3(float(k % 3), float((k / 3) % 3), float(k / 9)) - 1.0;
+		vec3 h = hash3(i + o);
+		vec3 c = o + 0.5 + 0.4 * sin(t + 6.2831 * h);
+		float d = length(c - f);
+		if (d < d1) {
+			d2 = d1;
+			d1 = d;
+		} else if (d < d2) {
+			d2 = d;
+		}
+	}
+	return d2 - d1;  // 0 en las orillas (oscuras), grande en el centro (brillante)
 }
 
 void vertex() {
@@ -36,17 +63,36 @@ void vertex() {
 }
 
 void fragment() {
-	float t = TIME * 0.15;
-	// Los granos hierven (cambian de forma) y las manchas grandes se arrastran despacio.
-	float g = fbm(p * 18.0 + vec3(t, -t, t * 0.7) + fbm(p * 6.0 + t) * 0.8);
-	float big = fbm(p * 4.0 - vec3(t * 0.3));
-	float spots = smoothstep(0.72, 0.78, fbm(p * 7.0 + 11.0));
-	float mu = clamp(dot(NORMAL, VIEW), 0.0, 1.0);   // 1 en el centro, 0 en el borde
-	vec3 hot = vec3(1.0, 0.75, 0.32);
-	vec3 warm = vec3(0.95, 0.32, 0.04);
-	vec3 col = mix(warm, hot, pow(mu, 0.6));
-	col *= 0.45 + 0.9 * g * g + 0.2 * big;  // granos más marcados
-	col *= 1.0 - spots * 0.75;
-	col = mix(vec3(0.6, 0.12, 0.02), col, smoothstep(0.0, 0.35, mu));  // borde rojizo
-	ALBEDO = col * intensidad * (0.95 + 0.05 * sin(TIME * 0.7));  // late muy suave
+	vec3 n = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(p, 0.0)).xyz);
+	float mu = clamp(dot(n, VIEW), 0.0, 1.0);   // 1 en el centro del disco, 0 en el borde
+	float t = TIME * 0.25;
+	float px = length(fwidth(p));
+
+	// Dos tamaños de grano: el fino solo donde cabe en la pantalla.
+	vec3 warp = vec3(fbm(p * 30.0 + t * 0.1, 3), fbm(p * 30.0 + 7.0, 3), fbm(p * 30.0 - 4.0, 3)) * 0.6;
+	float g1 = granules(p * 140.0 + warp, t * 2.0);
+	float fine = smoothstep(0.004, 0.001, px);
+	float g2 = fine > 0.0 ? granules(p * 900.0 + warp * 5.0, t * 3.0) : 0.5;
+	float gran = mix(smoothstep(0.0, 0.5, g1), smoothstep(0.0, 0.5, g1) * (0.7 + 0.5 * smoothstep(0.0, 0.5, g2)), fine);
+	float super = fbm(p * 12.0 + t * 0.05, 4);
+
+	// Manchas solares: centro (umbra) muy oscuro y orilla (penumbra) con rayitas.
+	float sp = fbm(p * 6.0 + 21.0, 5);
+	float umbra = smoothstep(0.71, 0.74, sp);
+	float pen = smoothstep(0.66, 0.7, sp);
+	float rays = 0.7 + 0.3 * sin(atan(p.x - p.z, p.y) * 300.0 + sp * 80.0);
+
+	// Color según la "temperatura": más blanco en el centro, naranja y rojo en el borde.
+	vec3 white = vec3(1.0, 0.92, 0.78);
+	vec3 orange = vec3(1.0, 0.55, 0.18);
+	vec3 col = mix(orange, white, pow(mu, 0.5));
+	// Oscurecimiento hacia el borde (como en las fotos del Sol).
+	float limb = 1.0 - 0.6 * (1.0 - mu) - 0.25 * (1.0 - mu) * (1.0 - mu);
+	col *= limb;
+	col *= 0.55 + 0.6 * gran + 0.2 * super;
+	// Fáculas: manchas brillantes que se notan cerca del borde.
+	col += vec3(1.0, 0.8, 0.5) * smoothstep(0.6, 0.75, fbm(p * 25.0 + 5.0, 4)) * (1.0 - mu) * 0.5;
+	col *= 1.0 - pen * 0.55 * rays;
+	col *= 1.0 - umbra * 0.85;
+	ALBEDO = col * intensidad;
 }
