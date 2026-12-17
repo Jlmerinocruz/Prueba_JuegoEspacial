@@ -79,13 +79,13 @@ vec3 disk_color(vec3 hit, vec3 ray_dir, vec3 n) {
 	float spin = TIME * 7.0 / pow(r, 1.5);   // lo de adentro gira más rápido
 	// El gas forma hilos largos y delgados que dan vueltas (ruido muy estirado a lo largo de la órbita).
 	float a2 = fract((ang + spin) / 6.2831853);   // 0..1 = una vuelta
-	float lanes = fbm_p(vec2(r * 22.0 + fbm_p(vec2(r * 3.0, a2 * 8.0), 8.0) * 2.0, a2 * 6.0), 6.0);
-	float fine = fbm_p(vec2(r * 90.0, a2 * 24.0), 24.0);
+	float lanes = fbm_p(vec2(r * 12.0 + fbm_p(vec2(r * 3.0, a2 * 8.0), 8.0) * 2.0, a2 * 6.0), 6.0);
+	float fine = fbm_p(vec2(r * 40.0, a2 * 24.0), 24.0);
 	float swirl = noise_p(vec2(r * 3.0, a2 * 30.0), 30.0) * 0.5 + lanes * 0.7 + fine * 0.3;
 	// Grumos de gas muy caliente que dan vueltas y se encienden y apagan.
 	float knots = noise_p(vec2(r * 2.0 - TIME * 0.3, fract((ang + spin * 1.2) / 6.2831853) * 18.0), 18.0);
 	swirl += smoothstep(0.7, 0.95, knots) * (0.8 + 0.6 * sin(TIME * 3.0 + r));
-	float rings = 0.7 + 0.3 * sin(r * 9.0 + swirl * 3.0);
+	float rings = 0.8 + 0.2 * sin(r * 6.0 + swirl * 4.0);
 	// Caliente y casi blanco adentro, naranja y rojo afuera.
 	vec3 hot = vec3(1.0, 0.95, 0.85);
 	vec3 mid = vec3(1.0, 0.6, 0.22);

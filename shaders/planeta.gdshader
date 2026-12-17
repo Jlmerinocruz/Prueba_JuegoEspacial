@@ -76,7 +76,9 @@ void fragment() {
 
 	// Las franjas, con bordes ondulados por los remolinos.
 	float wl = lat + (w2.x - 0.5) * 0.05 + (n - 0.5) * 0.025;
-	float belts = smoothstep(-0.25, 0.25, sin(wl * 22.0) + 0.4 * sin(wl * 47.0 + 0.7) + 0.25 * sin(wl * 93.0));
+	// Las franjas finas se apagan donde no caben en un pixel (si no, se ven rayitas temblorosas).
+	float aa = clamp(1.0 / (fwidth(wl) * 93.0 * 4.0), 0.0, 1.0);
+	float belts = smoothstep(-0.25, 0.25, sin(wl * 22.0) + 0.4 * sin(wl * 47.0 + 0.7) + 0.25 * aa * sin(wl * 93.0));
 	vec3 col = mix(color_zona, color_cinturon, belts);
 	// Variaciones de tono dentro de cada franja: más rojizo, más café, más blanco.
 	col *= 0.82 + 0.36 * n;

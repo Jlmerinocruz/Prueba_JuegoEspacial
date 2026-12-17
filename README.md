@@ -43,6 +43,7 @@ Arriba a la derecha ves cómo vas. Cuando las tres están listas, ve a la termin
 | Viajar al siguiente lugar | **Enter** en la terminal, con las 3 misiones listas |
 | Truco para probar | **F3** salta al siguiente nivel |
 | Apagón (para probar) | **F5** se va / regresa la luz de la estación |
+| Calidad alta / ligera | **F6** (si el juego va lento en tu compu) |
 | Propulsor de emergencia | **Espacio** (Shift + Espacio para ir hacia atrás). Se recarga al agarrarte |
 | Liberar el ratón | Esc (haz clic en la ventana para volver) |
 

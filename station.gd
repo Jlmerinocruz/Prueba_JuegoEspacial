@@ -172,7 +172,7 @@ func _module(label_text: String, from: Vector3, dir: Vector3, length: float, win
 	root.transform = Transform3D(Basis.looking_at(-dir, up), from + dir * 1.8)
 	var xf := root.transform
 
-	_haze(root, Vector3(0, 0, length / 2.0), Vector3(3.2, 3.2, length + 1.0), RenderingServer.FOG_VOLUME_SHAPE_BOX)
+	_haze(root, Vector3(0, 0, length / 2.0), Vector3(2.6, 2.6, length + 1.0), RenderingServer.FOG_VOLUME_SHAPE_BOX)
 	var capped := kind != "cupula" and to_node == ""
 	# Los tubos empiezan un poco dentro del nodo para que la unión quede bien sellada.
 	_csg_tube(shells, R_OUT, -0.6, length + (0.3 if capped else 0.0), xf, m.hidden)
@@ -340,7 +340,7 @@ func _cupola(root: Node3D, xf: Transform3D, length: float) -> void:
 	_box(root, Vector3(1.4, 0.35, 0.5), Vector3(0, -1.15, length - 0.3), Vector3(-0.4, 0, 0), m.panel, true)
 	for i in 3:
 		_box(root, Vector3(0.36, 0.02, 0.22), Vector3(-0.45 + i * 0.45, -0.97, length - 0.2), Vector3(-0.4 + PI / 2, 0, 0), m.screen_blue if i != 1 else m.screen_green)
-	_sign(root, "NO TE DUERMAS AQUI", Vector3(0, -0.95, length - 0.48), Vector3(-0.4, 0, 0), 18, Color(0.2, 0.2, 0.25))
+	_sign(root, "NO TE DUERMAS AQUI", Vector3(0, -0.95, length - 0.48), Vector3(-0.4, PI, 0), 18, Color(0.2, 0.2, 0.25))
 	_light(root, Vector3(0, -0.8, length - 0.4), Color(0.5, 0.7, 1.0), 0.3, 2.5)
 
 
@@ -852,9 +852,9 @@ func _make_materials() -> void:
 	m.tape = _mat("", Color(0.75, 0.75, 0.72), 1.0)
 	m.food_a = _mat("tela", Color(1.0, 0.45, 0.25), 0.15)
 	m.food_b = _mat("tela", Color(0.45, 0.8, 0.4), 0.15)
-	m.screen_green = _mat("pantalla_verde", Color.WHITE, 0.4, Color.WHITE, 1.6)
+	m.screen_green = _mat("pantalla_verde", Color.WHITE, 0.4, Color.WHITE, 0.9)
 	m.terminal = _mat("", Color(0.02, 0.05, 0.03), 1.0, Color(0.1, 0.5, 0.2), 0.5)
-	m.screen_blue = _mat("pantalla_azul", Color.WHITE, 0.4, Color.WHITE, 1.6)
+	m.screen_blue = _mat("pantalla_azul", Color.WHITE, 0.4, Color.WHITE, 0.9)
 	m.map = _mat("mapa", Color.WHITE, 0.7, Color.WHITE, 1.8)
 	m.strip = _mat("", Color(0.9, 0.9, 0.88), 1.0, Color(1.0, 0.95, 0.85), 2.5)
 	m.strip_pink = _mat("", Color(0.9, 0.7, 0.85), 1.0, Color(1.0, 0.4, 0.9), 2.5)
@@ -869,9 +869,9 @@ func _make_materials() -> void:
 	# Vidrio de verdad: casi transparente, con reflejos. No da sombra: la luz de afuera entra por las ventanas.
 	var glass := StandardMaterial3D.new()
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.albedo_color = Color(0.75, 0.85, 0.9, 0.07)
+	glass.albedo_color = Color(0.75, 0.85, 0.9, 0.04)
 	glass.roughness = 0.03
-	glass.metallic_specular = 1.0
+	glass.metallic_specular = 0.6
 	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.glass = glass
 

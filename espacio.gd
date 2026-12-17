@@ -120,3 +120,15 @@ func _aim(l: DirectionalLight3D, travel: Vector3, color: Color, energy: float) -
 	l.light_color = color
 	l.light_energy = energy
 	l.visible = true
+
+
+## F6: calidad alta / ligera, por si en tu compu se siente lento.
+## Ligera apaga la luz que rebota (SDFGI y SSIL), los rayos de luz en el aire y los reflejos.
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F6:
+		var e := env.environment
+		var on := not e.sdfgi_enabled
+		e.sdfgi_enabled = on
+		e.ssil_enabled = on
+		e.ssr_enabled = on
+		e.volumetric_fog_enabled = on
