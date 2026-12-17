@@ -60,7 +60,7 @@ theme_override_font_sizes/font_size = 12
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.8)
 theme_override_constants/line_spacing = -4
 vertical_alignment = 2
-text = "RATON: MIRAR    Q/E: GIRAR
+text = "RATON: MIRAR    A/D: GIRAR    F: LINTERNA
 CLIC DERECHO: AGARRARTE DE LO QUE SEA
 AGARRADO: MUEVE EL RATON Y SUELTA PARA SALIR
 RUEDA: ACERCARTE / ALEJARTE DE TU MANO

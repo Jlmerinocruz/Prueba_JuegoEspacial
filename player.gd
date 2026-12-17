@@ -7,7 +7,7 @@ extends CharacterBody3D
 ## Con la rueda del ratón decides qué tan cerca o lejos quedas de tu mano.
 
 @export var mouse_sensitivity := 0.003
-@export var roll_speed := 1.5          # giro con Q / E (radianes por segundo)
+@export var roll_speed := 1.5          # giro con A / D (radianes por segundo)
 @export var arm_length := 1.4          # distancia inicial a la mano: si te agarras desde más lejos, te jalas hasta aquí
 @export var min_reach := 0.5           # lo más cerca que te puedes pegar con la rueda del ratón
 @export var max_reach := 2.0           # lo más lejos que puedes estirarte con la rueda del ratón
@@ -19,8 +19,8 @@ extends CharacterBody3D
 @export var thruster_accel := 4.0      # empujón de emergencia (m/s²)
 @export var max_fuel := 4.0            # segundos de propulsor
 @export var bounce := 0.3              # cuánto rebotas al chocar con una pared (0 = nada, 1 = todo)
-@export var lost_distance := 45.0      # si te alejas más que esto del centro de la estación, te perdiste
-@export var station_center := Vector3(0, 0, 6)
+@export var lost_distance := 70.0      # si te alejas más que esto del centro de la estación, te perdiste
+@export var station_center := Vector3(0, 0, 2)
 
 var fuel := max_fuel
 var holding := false
@@ -38,10 +38,31 @@ const CLOSED_HAND := preload("res://ui/mano_cerrada.svg")
 @onready var ray: RayCast3D = $Camera3D/RayCast3D
 @onready var hud: Label = $HUD/Info
 @onready var hand: TextureRect = $HUD/Mano
+var linterna: SpotLight3D
+
+
+## Linterna de mano (tecla F): tenue, de luz amarilla y con el centro irregular, como en las películas de terror.
+func _make_flashlight() -> void:
+	linterna = SpotLight3D.new()
+	linterna.position = Vector3(0.18, -0.15, 0.0)  # la llevas en la mano derecha, no en los ojos
+	linterna.light_color = Color(1.0, 0.88, 0.7)
+	linterna.light_energy = 1.6
+	linterna.spot_range = 10.0
+	linterna.spot_attenuation = 1.4
+	linterna.spot_angle = 24.0
+	linterna.spot_angle_attenuation = 1.6
+	linterna.shadow_enabled = true
+	linterna.shadow_bias = 0.02
+	linterna.light_size = 0.03
+	linterna.light_volumetric_fog_energy = 0.25  # el haz se ve en el polvo del aire
+	linterna.light_projector = load("res://texturas/linterna.png")
+	linterna.visible = false
+	camera.add_child(linterna)
 
 
 func _ready() -> void:
 	add_to_group("jugador")
+	_make_flashlight()
 	spawn = global_transform
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -65,6 +86,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_F11:
 		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F:
+		linterna.visible = not linterna.visible
+		Sonido.play("tecla")
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_F1:
 		$HUD/Ayuda.visible = not $HUD/Ayuda.visible
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -81,7 +105,7 @@ func _physics_process(delta: float) -> void:
 	if not holding and global_position.distance_to(station_center) > lost_distance:
 		lost_timer = 4.0  # te fuiste a la deriva
 		return
-	var roll := float(Input.is_key_pressed(KEY_Q)) - float(Input.is_key_pressed(KEY_E))
+	var roll := float(Input.is_key_pressed(KEY_A)) - float(Input.is_key_pressed(KEY_D))
 	rotate_object_local(Vector3.FORWARD, roll * roll_speed * delta)
 	transform = transform.orthonormalized()  # evita que la rotación se deforme con el tiempo
 
@@ -126,6 +150,12 @@ func _physics_process(delta: float) -> void:
 		if velocity.length() > 1.5:
 			Sonido.play("choque", linear_to_db(clampf(velocity.length() / 5.0, 0.2, 1.0)))
 		velocity = velocity.bounce(hit.get_normal()) * bounce
+
+	# La linterna es vieja: tiembla poquito con tu mano y de vez en cuando parpadea.
+	if linterna.visible:
+		var t := Time.get_ticks_msec() / 1000.0
+		linterna.rotation = Vector3(sin(t * 1.3) * 0.01, sin(t * 0.9) * 0.012, 0.0)
+		linterna.light_energy = 0.15 if fmod(t, 9.7) > 9.5 and fmod(t * 17.0, 1.0) > 0.5 else 1.6
 
 	_update_hud()
 

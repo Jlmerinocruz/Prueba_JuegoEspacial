@@ -1,10 +1,19 @@
 extends Node3D
-## Lo que hay afuera de la estación: Júpiter, el Sol o un agujero negro.
+## Lo que hay afuera de la estación: Júpiter, el Sol, un agujero negro o un pulsar.
 ## El menú del inicio llama a build() con el destino elegido.
 
 const DIR := Vector3(0.55, -0.6, -0.58)   # hacia dónde está el cuerpo gigante (abajo y a un lado)
 
-@export_enum("jupiter", "sol", "agujero") var destino := "jupiter"
+@export_enum("jupiter", "sol", "agujero", "pulsar") var destino := "jupiter"
+
+# El pulsar gira y sus haces barren la estación como un faro.
+const PULSAR_DIST := 6000.0
+const PULSAR_OMEGA := 7.85      # radianes por segundo: 1.25 vueltas por segundo
+const PULSAR_INCL := 0.87       # ángulo entre el haz y el eje de giro (unos 50 grados)
+var pulsar_mat: ShaderMaterial
+var eje_rot := Vector3.UP
+var fase := 0.0
+var destello := 0.0             # 0..1: qué tanto te está pegando el haz ahora mismo
 
 @onready var luz: DirectionalLight3D = $"../Luz"
 @onready var luz_planeta: DirectionalLight3D = $"../LuzPlaneta"   # la luz que rebota en el planeta
@@ -17,6 +26,8 @@ func _ready() -> void:
 
 func build(which: String) -> void:
 	destino = which
+	pulsar_mat = null
+	destello = 0.0
 	for c in get_children():
 		c.queue_free()
 	var d := DIR.normalized()
@@ -67,6 +78,38 @@ func build(which: String) -> void:
 			# La única luz es el brillo naranja del disco, muy tenue.
 			_aim_light(-d, Color(1.0, 0.6, 0.3), 0.6, false)
 			sky_mat.set_shader_parameter("brillo_estrellas", 1.0)
+		"pulsar":
+			# El eje de giro casi vertical, inclinado hacia ti: el disco se ve como un óvalo
+			# y uno de los haces pasa justo por la estación en cada vuelta.
+			var s := -d
+			var up := (Vector3.UP - d * d.dot(Vector3.UP)).normalized()
+			eje_rot = (s * cos(PULSAR_INCL) + up * sin(PULSAR_INCL)).normalized()
+			pulsar_mat = _shader_mat("res://shaders/pulsar.gdshader")
+			pulsar_mat.set_shader_parameter("eje_rot", eje_rot)
+			pulsar_mat.set_shader_parameter("omega", PULSAR_OMEGA)
+			pulsar_mat.set_shader_parameter("inclinacion", PULSAR_INCL)
+			var halo := _sphere(PULSAR_DIST * 1.25, d * PULSAR_DIST, pulsar_mat, 32)
+			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			halo.extra_cull_margin = 16384.0
+			fase = 0.3
+			# Luz fría y débil... hasta que el haz te pega.
+			_aim_light(-d, Color(0.7, 0.8, 1.0), 0.4, false)
+			sky_mat.set_shader_parameter("brillo_estrellas", 1.0)
+
+
+## El pulsar gira: mueve el haz, y cuando pasa por la estación hay un destello y un golpe.
+func _process(delta: float) -> void:
+	if pulsar_mat == null:
+		return
+	var before := fase
+	fase += PULSAR_OMEGA * delta
+	var s := -DIR.normalized()
+	var beam := s.rotated(eje_rot, fase)  # en fase 0 (y cada vuelta) el haz apunta justo a la estación
+	pulsar_mat.set_shader_parameter("eje_haz", beam)
+	destello = maxf(destello - delta * 3.5, exp(-pow(beam.angle_to(s) / 0.13, 2.0)))
+	luz.light_energy = 0.4 + destello * 7.0
+	if floori(before / TAU) != floori(fase / TAU):
+		Sonido.play("pulso", -2.0, true)  # retumba la estación (y la radio del traje)
 
 
 func _sphere(radius: float, pos: Vector3, mat: Material, segments: int) -> MeshInstance3D:

@@ -29,7 +29,7 @@ const NIVELES := [
 				"etiqueta": "FILTRO", "verbo": "CAMBIAR", "tiempo": 0.0,
 				"lugares": [["LAB-1", Vector3(0, -1.08, 4.0)], ["GIMNASIO", Vector3(0, 1.08, 3.2)], ["DORMITORIOS", Vector3(0, -1.08, 3.5)]]},
 			{"tipo": "puntos", "texto": "REPARA EL PANEL SOLAR (AFUERA, EN LA VIGA)", "corto": "REPARAR AFUERA",
-				"etiqueta": "AVERIA", "verbo": "REPARAR", "tiempo": 3.0, "lugares": [["", Vector3(8.3, 0.5, 0.0)]]},
+				"etiqueta": "AVERIA", "verbo": "REPARAR", "tiempo": 3.0, "lugares": [["", Vector3(-22.0, 4.6, -6.5)]]},
 		],
 	},
 	{
@@ -42,7 +42,7 @@ const NIVELES := [
 				"lugares": [["HAB", Vector3(0, 1.08, 2.0)], ["PUENTE", Vector3(0, 1.08, 4.0)], ["LAB-1", Vector3(0, 1.08, 1.5)]]},
 			{"tipo": "puntos", "texto": "LIMPIA 3 PANELES SOLARES QUEMADOS (AFUERA, EN LA VIGA)", "corto": "LIMPIAR PANELES",
 				"etiqueta": "QUEMADO", "verbo": "LIMPIAR", "tiempo": 1.5,
-				"lugares": [["", Vector3(8.3, 0.25, 3.2)], ["", Vector3(8.3, 0.25, -3.2)], ["", Vector3(13.3, 0.25, 3.2)]]},
+				"lugares": [["", Vector3(-22.0, 4.6, -6.5)], ["", Vector3(-30.0, 4.6, -6.5)], ["", Vector3(22.0, 4.6, -6.5)]]},
 		],
 	},
 	{
@@ -54,7 +54,20 @@ const NIVELES := [
 				"etiqueta": "BREAKER", "verbo": "REINICIAR", "tiempo": 0.0,
 				"lugares": [["ALMACEN", Vector3(0, 1.08, 4.4)], ["COMMS", Vector3(0, -1.08, 2.8)], ["TALLER", Vector3(0, 1.08, 1.5)]]},
 			{"tipo": "puntos", "texto": "REPARA LA LUZ DE LA PUNTA DE LA VIGA. NO TE SUELTES", "corto": "REPARAR AFUERA",
-				"etiqueta": "AVERIA", "verbo": "REPARAR", "tiempo": 3.0, "lugares": [["", Vector3(16.2, 0.5, 0.0)]]},
+				"etiqueta": "AVERIA", "verbo": "REPARAR", "tiempo": 3.0, "lugares": [["", Vector3(-33.5, 4.6, -6.5)]]},
+		],
+	},
+	{
+		# Último día. Cada vez que el haz pasa por la estación, todo retumba. El primer golpe tumba la luz.
+		"destino": "pulsar", "nombre": "PULSAR",
+		"misiones": [
+			{"tipo": "puntos", "texto": "SE FUE LA LUZ. REINICIA LOS 3 GENERADORES (F: LINTERNA)", "corto": "GENERADORES",
+				"etiqueta": "GENERADOR", "verbo": "REINICIAR", "tiempo": 2.0,
+				"lugares": [["CARGA", Vector3(0, 1.08, 9.0)], ["LAB-3", Vector3(0, -1.08, 9.5)], ["ALMACEN", Vector3(0, 1.08, 4.5)]]},
+			{"tipo": "ordenar", "texto": "GUARDA LOS 3 DOSIMETROS DEL LAB-2 EN LA ESCLUSA", "corto": "DOSIMETROS",
+				"cosa": "dosimetro", "n": 3, "modulo": "LAB-2", "cajon": ["ESCLUSA", Vector3(0, -0.95, 2.6)], "cajon_texto": "DOSIMETROS"},
+			{"tipo": "puntos", "texto": "ARREGLA LA ANTENA EN LA PUNTA DE LA VIGA. EL HAZ EMPUJA: AGARRATE", "corto": "ANTENA AFUERA",
+				"etiqueta": "ANTENA", "verbo": "ARREGLAR", "tiempo": 4.0, "lugares": [["", Vector3(33.5, 4.6, -6.5)]]},
 		],
 	},
 ]
@@ -134,6 +147,8 @@ func start_level(n: int, save := true) -> void:
 	objetos.clear()
 	cargando = null
 	espacio.build(NIVELES[nivel].destino)
+	# En el pulsar se va la luz desde que llegas (hasta que reinicias los generadores).
+	estacion.set_apagon(NIVELES[nivel].destino == "pulsar")
 	for i in 3:
 		var mi: Dictionary = NIVELES[nivel].misiones[i]
 		if mi.tipo == "ordenar":
@@ -181,9 +196,15 @@ func _spawn_things(o: Dictionary, index: int) -> void:
 		var b := estacion._rigid(pos, Vector3(rng.randf(), rng.randf(), rng.randf()) * 0.6, 0.2, Vector3(0.25, 0.25, 0.25))
 		match o.cosa:
 			"comida":
-				estacion._box(b, Vector3(0.18, 0.24, 0.08), Vector3.ZERO, Vector3.ZERO, estacion.m.food_a if i % 2 else estacion.m.food_b)
+				var f := Node3D.new()
+				f.scale = Vector3.ONE * 1.7  # una bolsa grande de comida
+				b.add_child(f)
+				estacion.obj.comida(f, estacion.m.food_a if i % 2 else estacion.m.food_b)
 			"foto":
 				estacion._box(b, Vector3(0.2, 0.15, 0.01), Vector3.ZERO, Vector3.ZERO, estacion.m.photo)
+			"dosimetro":
+				estacion._box(b, Vector3(0.12, 0.2, 0.06), Vector3.ZERO, Vector3.ZERO, estacion.m.stripes)
+				estacion._box(b, Vector3(0.08, 0.06, 0.01), Vector3(0, 0.04, 0.031), Vector3.ZERO, estacion.m.screen_green)
 		b.set_meta("cosa", true)
 		objetos.append(b)
 	# El cajón donde se guardan.
@@ -229,6 +250,8 @@ func _finish_spot(state: Dictionary) -> void:
 		state.bulb.material_override = estacion.m.green_light
 	progreso[state.mision] += 1
 	_sound_progress(state.mision)
+	if NIVELES[nivel].destino == "pulsar" and state.mision == 0 and progreso[0] >= _goal(0):
+		estacion.set_apagon(false)  # ¡regresó la luz!
 
 
 # ---------------------------------------------------------------- lo que pasa cada momento
@@ -300,6 +323,12 @@ func _physics_process(delta: float) -> void:
 		if not player.holding:
 			player.velocity += Espacio.DIR.normalized() * HOLE_PULL * delta
 
+	# En el pulsar, cada vez que pasa el haz te avienta (si estás afuera y suelto).
+	if NIVELES[nivel].destino == "pulsar" and not estacion.is_inside(player.global_position):
+		hint = "!! CADA PASADA DEL HAZ TE EMPUJA: AGARRATE !!\n" + hint
+		if not player.holding:
+			player.velocity -= Espacio.DIR.normalized() * espacio.destello * 3.0 * delta
+
 	pista.text = hint
 	pista.modulate = Color(1, 0.5, 0.4) if hint.begins_with("!!") else Color.WHITE
 	lista.text = _summary(true)
@@ -370,11 +399,11 @@ func open_terminal() -> void:
 	s += "MISIONES DEL DIA:\n\n" + _summary(false) + "\n"
 	s += "----------------------------------------------\n"
 	if _all_done() and nivel == NIVELES.size() - 1:
-		s += "> SOBREVIVISTE AL AGUJERO NEGRO.\n> FIN DEL TURNO. GRACIAS POR JUGAR.\n\n> ENTER: EMPEZAR DE NUEVO   ESC: CERRAR_"
+		s += "> SOBREVIVISTE AL PULSAR.\n> FIN DE LA MISION. GRACIAS POR JUGAR.\n\n> ENTER: EMPEZAR DE NUEVO   ESC: CERRAR_"
 	elif _all_done():
 		s += "> TODO LISTO, ASTRONAUTA.\n> ENTER: VIAJAR A %s   ESC: CERRAR_" % NIVELES[nivel + 1].nombre
 	else:
-		s += "> CLIC IZQ AGARRA Y USA COSAS.\n> LA TERMINAL ESTA EN EL PUENTE (NODO 3, AL FRENTE).\n> LA ESCLUSA ESTA EN EL NODO 1.\n\n> ESC: CERRAR_"
+		s += "> CLIC IZQ AGARRA Y USA COSAS.\n> LA TERMINAL ESTA EN EL PUENTE (AL FRENTE, PASANDO EL NODO 2).\n> LA ESCLUSA ESTA EN EL NODO 1.\n\n> ESC: CERRAR_"
 	term_text.text = s
 	term_text.visible_characters = 0
 	typing = 0.0

@@ -170,9 +170,38 @@ def sfx():
     save("menu_ok", (np.sin(2 * np.pi * 440 * t) + 0.5 * np.sin(2 * np.pi * 660 * t)) * np.exp(-t * 10), gain=0.35)
 
 
+def pulsar():
+    """El pulsar, como se oye en un radiotelescopio: un zumbido rasposo de pulsos muy rápidos
+    (como el de los pulsares de verdad pasados a sonido), estática y un retumbe muy grave.
+    Y "pulso": el golpe que se siente cuando el haz pasa por la estación."""
+    sec = 8.0
+    t = t_axis(sec)
+    n = len(t)
+    # Tren de pulsos a 32 por segundo (8 s * 32 = 256 pulsos exactos: el loop no se corta).
+    phase = (t * 32.0) % 1.0
+    amp = 0.55 + 0.45 * np.abs(band_noise(n, 0.2, 3.0))  # cada pulso con su propia fuerza
+    clicks = np.exp(-phase * 28.0) * amp
+    buzz = band_noise(n, 150, 2600) * clicks
+    static = band_noise(n, 800, 9000) * 0.12 * (0.6 + 0.4 * band_noise(n, 0.5, 4.0))
+    rumble = band_noise(n, 18, 70) * 0.6 + np.sin(2 * np.pi * 36.0 * t) * 0.25
+    wail = np.sin(2 * np.pi * (220.0 + 6.0 * np.sin(2 * np.pi * 0.25 * t)) * t) * 0.05  # un tono que da miedo, muy bajito
+    save("pulsar_fondo", reverb(buzz + static + rumble + wail, 2.0, 0.3), gain=0.75)
+    t = t_axis(1.4)
+    n = len(t)
+    thump = np.sin(2 * np.pi * (55.0 * np.exp(-t * 2.0) + 28.0) * t) * np.exp(-t * 5.0)
+    crack = band_noise(n, 300, 7000) * np.exp(-t * 18.0) * 0.6
+    ring = sum(np.sin(2 * np.pi * f * t) * np.exp(-t * d) * a for f, d, a in [(173.0, 3.0, 0.12), (419.0, 4.0, 0.08), (1033.0, 6.0, 0.05)])
+    save("pulso", reverb(thump + crack + ring, 1.5, 0.3, circular=False), gain=0.8)
+
+
 if __name__ == "__main__":
+    import sys
     os.makedirs(OUT, exist_ok=True)
+    if sys.argv[1:] == ["pulsar"]:  # solo los del pulsar
+        pulsar()
+        sys.exit()
     musica_titulo()
     zumbido()
     ambiente_estacion()
     sfx()
+    pulsar()
