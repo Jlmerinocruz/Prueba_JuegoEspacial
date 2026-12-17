@@ -39,6 +39,7 @@ const CLOSED_HAND := preload("res://ui/mano_cerrada.svg")
 @onready var hud: Label = $HUD/Info
 @onready var hand: TextureRect = $HUD/Mano
 var linterna: SpotLight3D
+const ENERGIA_LINTERNA := 7.0  # fuerte para navegar el apagón, pero con bordes oscuros y parpadeo
 
 
 ## Linterna de mano (tecla F): tenue, de luz amarilla y con el centro irregular, como en las películas de terror.
@@ -46,11 +47,11 @@ func _make_flashlight() -> void:
 	linterna = SpotLight3D.new()
 	linterna.position = Vector3(0.18, -0.15, 0.0)  # la llevas en la mano derecha, no en los ojos
 	linterna.light_color = Color(1.0, 0.88, 0.7)
-	linterna.light_energy = 1.6
-	linterna.spot_range = 10.0
-	linterna.spot_attenuation = 1.4
-	linterna.spot_angle = 24.0
-	linterna.spot_angle_attenuation = 1.6
+	linterna.light_energy = ENERGIA_LINTERNA
+	linterna.spot_range = 20.0
+	linterna.spot_attenuation = 0.9
+	linterna.spot_angle = 34.0
+	linterna.spot_angle_attenuation = 1.2
 	linterna.shadow_enabled = true
 	linterna.shadow_bias = 0.02
 	linterna.light_size = 0.03
@@ -58,6 +59,16 @@ func _make_flashlight() -> void:
 	linterna.light_projector = load("res://texturas/linterna.png")
 	linterna.visible = false
 	camera.add_child(linterna)
+	# El derrame: luz débil y ancha alrededor del círculo, como las linternas de verdad.
+	# Deja ver por dónde vas sin quitarle lo oscuro a las orillas.
+	var derrame := SpotLight3D.new()
+	derrame.light_color = linterna.light_color
+	derrame.light_energy = 0.7
+	derrame.spot_range = 12.0
+	derrame.spot_angle = 62.0
+	derrame.spot_angle_attenuation = 2.0
+	derrame.light_volumetric_fog_energy = 0.0
+	linterna.add_child(derrame)
 
 
 func _ready() -> void:
@@ -155,7 +166,7 @@ func _physics_process(delta: float) -> void:
 	if linterna.visible:
 		var t := Time.get_ticks_msec() / 1000.0
 		linterna.rotation = Vector3(sin(t * 1.3) * 0.01, sin(t * 0.9) * 0.012, 0.0)
-		linterna.light_energy = 0.15 if fmod(t, 9.7) > 9.5 and fmod(t * 17.0, 1.0) > 0.5 else 1.6
+		linterna.light_energy = 0.15 if fmod(t, 9.7) > 9.5 and fmod(t * 17.0, 1.0) > 0.5 else ENERGIA_LINTERNA
 
 	_update_hud()
 

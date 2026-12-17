@@ -6,7 +6,7 @@ Estás dentro de una pequeña estación espacial sin gravedad. Si te impulsas, s
 - **Día 1, Júpiter:** guardar la comida que flota en la cocina, cambiar 3 filtros de aire y reparar el panel solar.
 - **Día 2, el Sol:** 8 segundos de bici en el gimnasio, tomar 3 fotos del Sol desde las ventanas y limpiar 3 paneles solares quemados.
 - **Día 3, agujero negro:** encontrar las 3 fotos perdidas de Ibarra, reiniciar 3 breakers y reparar la luz de la punta de la viga. Si estás afuera y suelto, la gravedad del agujero te jala.
-- **Día 4, el pulsar (final):** una estrella de neutrones que gira 1.25 veces por segundo con dos haces de luz, como un faro. Cada vez que el haz pasa por la estación todo retumba, y el primer golpe tumba la luz: reinicia 3 generadores a oscuras con la linterna, guarda 3 dosímetros en la esclusa y arregla la antena de la punta de la viga (cada pasada del haz te empuja si estás suelto). El zumbido del pulsar se oye adentro por las bocinas y afuera por la radio del traje.
+- **Día 4, el pulsar (final):** una estrella de neutrones dentro de su nebulosa (una nube 3D de gas con un anillo, chorros y filamentos) que gira 1.25 veces por segundo, con un haz hacia arriba y otro hacia abajo dando vueltas como un faro. Cada vuelta llega un pulso cósmico y un destello, y el primer golpe tumba la luz: reinicia 3 generadores a oscuras con la linterna, guarda 3 dosímetros en la esclusa y arregla la antena de la punta de la viga (cada pasada del haz te empuja si estás suelto). El zumbido del pulsar se oye adentro por las bocinas y afuera por la radio del traje.
 
 Todo se hace con el **clic izquierdo**: agarras cosas y las llevas a su cajón (rayas amarillas), o usas aparatos (algunos piden mantener el clic).
 
@@ -55,12 +55,12 @@ Arriba a la derecha ves cómo vas. Cuando las tres están listas, ve a la termin
 ## Archivos
 
 - `main.tscn`: la escena principal: luz del Sol, luz que rebota del planeta, cielo, estación, jugador y misiones.
-- `espacio.gd`: arma lo que hay afuera según el nivel (Júpiter, Sol, agujero negro o pulsar) y apunta la luz. En el pulsar también lo hace girar y manda el destello y el golpe.
+- `espacio.gd`: arma lo que hay afuera según el nivel (Júpiter, Sol, agujero negro o pulsar) y apunta la luz. En el pulsar también lo hace girar y manda el destello y el pulso.
 - `misiones.gd`: las misiones, los niveles y la terminal verde. En `NIVELES` puedes cambiar qué hay que hacer en cada día y dónde.
 - `station.gd`: construye la estación con código. En `_build_station()` cada línea `_module(...)` es un módulo y `_link(...)` es un módulo que termina en un nodo nuevo: puedes cambiar su largo, ventanas o agregar más.
 - `objetos.gd`: los objetos con detalle (trajes, patito, bolsas, comida, laptops, cables).
 - `texturas/`: por cada material, `_color`, `_normal` (relieve) y `_orm` (sombra en huecos, rugosidad, metal). Se generan con `python3 herramientas/generar_texturas.py`.
-- `shaders/`: el cielo con estrellas, la atmósfera de Júpiter, Júpiter, el Sol con su corona, el agujero negro (`agujero_negro.gdshader` dobla la luz de verdad, como en Interstellar) y el pulsar (`pulsar.gdshader`).
+- `shaders/`: el cielo con estrellas, la atmósfera de Júpiter, Júpiter, el Sol con su corona, el agujero negro (`agujero_negro.gdshader` dobla la luz de verdad, como en Interstellar) y el pulsar (`pulsar.gdshader`: la nebulosa se calcula en 3D marchando por el rayo de la cámara).
 - `player.tscn` / `player.gd`: el astronauta y toda la lógica de gravedad cero.
 - `ui/`: los dibujos de la mano y la fuente retro VT323 (licencia libre OFL, en `ui/fuente/OFL.txt`).
 

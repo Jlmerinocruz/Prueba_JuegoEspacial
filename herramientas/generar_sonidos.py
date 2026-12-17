@@ -170,28 +170,65 @@ def sfx():
     save("menu_ok", (np.sin(2 * np.pi * 440 * t) + 0.5 * np.sin(2 * np.pi * 660 * t)) * np.exp(-t * 10), gain=0.35)
 
 
+def fm_tone(f0, wob, wob_hz, t):
+    """Seno cuya frecuencia ondula: f0 + wob*sin(2*pi*wob_hz*t). La fase se integra, así no truena."""
+    phase = 2 * np.pi * np.cumsum(f0 + wob * np.sin(2 * np.pi * wob_hz * t)) / SR
+    return np.sin(phase)
+
+
+def sweep_noise(n, f_from, f_to, q=6.0):
+    """Ruido que pasa por un filtro resonante que se mueve de f_from a f_to (un "fiuuu" de viento)."""
+    x = rng.standard_normal(n)
+    f = np.geomspace(f_from, f_to, n)
+    y = np.zeros(n)
+    y1 = y2 = 0.0
+    for i in range(n):  # filtro pasa-banda de dos polos, con la frecuencia cambiando en cada muestra
+        w = 2 * np.pi * f[i] / SR
+        r = 1.0 - w / q
+        y0 = x[i] * (1 - r) + 2 * r * np.cos(w) * y1 - r * r * y2
+        y[i] = y0
+        y2, y1 = y1, y0
+    return y / (np.abs(y).max() + 1e-9)
+
+
 def pulsar():
-    """El pulsar, como se oye en un radiotelescopio: un zumbido rasposo de pulsos muy rápidos
-    (como el de los pulsares de verdad pasados a sonido), estática y un retumbe muy grave.
-    Y "pulso": el golpe que se siente cuando el haz pasa por la estación."""
+    """El pulsar: nada de golpes. Un pulso cósmico, como en las películas del espacio.
+    "pulsar_fondo": un drone grave que late, viento cósmico que va y viene, un coro fantasma
+    desafinado y silbidos lejanos. Se repite cada 8 s sin corte.
+    "pulso": cada vuelta del haz, un "uuuuum" que crece y se va: un grave profundo, un soplido
+    que baja como si algo enorme pasara junto a ti, y un brillo de tonos que se desafinan."""
     sec = 8.0
     t = t_axis(sec)
     n = len(t)
-    # Tren de pulsos a 32 por segundo (8 s * 32 = 256 pulsos exactos: el loop no se corta).
-    phase = (t * 32.0) % 1.0
-    amp = 0.55 + 0.45 * np.abs(band_noise(n, 0.2, 3.0))  # cada pulso con su propia fuerza
-    clicks = np.exp(-phase * 28.0) * amp
-    buzz = band_noise(n, 150, 2600) * clicks
-    static = band_noise(n, 800, 9000) * 0.12 * (0.6 + 0.4 * band_noise(n, 0.5, 4.0))
-    rumble = band_noise(n, 18, 70) * 0.6 + np.sin(2 * np.pi * 36.0 * t) * 0.25
-    wail = np.sin(2 * np.pi * (220.0 + 6.0 * np.sin(2 * np.pi * 0.25 * t)) * t) * 0.05  # un tono que da miedo, muy bajito
-    save("pulsar_fondo", reverb(buzz + static + rumble + wail, 2.0, 0.3), gain=0.75)
-    t = t_axis(1.4)
+    # Drone grave: dos senos casi iguales (41 y 41.25 Hz) que "laten" juntos, y su octava.
+    drone = np.sin(2 * np.pi * 41.0 * t) + np.sin(2 * np.pi * 41.25 * t) + 0.4 * np.sin(2 * np.pi * 82.125 * t)
+    drone *= 0.55 + 0.45 * np.sin(2 * np.pi * 0.25 * t) ** 2
+    # Viento cósmico: ruido en dos bandas que suben y bajan despacio, alternadas.
+    wind = band_noise(n, 180, 900) * (0.5 + 0.5 * np.sin(2 * np.pi * t / 8.0)) + band_noise(n, 600, 2400) * 0.5 * (0.5 - 0.5 * np.sin(2 * np.pi * t / 8.0))
+    # Coro fantasma: acorde menor con un tritono (suena raro, "mal"), cada voz ondulando un poco.
+    choir = sum(fm_tone(f, f * 0.006, 0.125 * k, t) * a for k, (f, a) in enumerate([(110.0, 0.5), (130.875, 0.35), (155.625, 0.3), (220.25, 0.18), (311.25, 0.1)], 1))
+    choir *= 0.6 + 0.4 * np.sin(2 * np.pi * t / 4.0 + 1.0)
+    # Silbidos lejanos, como un theremin que no se decide.
+    whistle = fm_tone(880.0, 120.0, 0.125, t) * (np.maximum(np.sin(2 * np.pi * t / 8.0 + 2.0), 0) ** 3) * 0.12
+    whistle += fm_tone(1320.0, 90.0, 0.25, t) * (np.maximum(np.sin(2 * np.pi * t / 8.0 - 1.0), 0) ** 4) * 0.07
+    # Muy al fondo, el "tic" del radiotelescopio: chasquidos suaves a 40 por segundo, filtrados.
+    clicks = band_noise(n, 300, 1500) * np.exp(-((t * 40.0) % 1.0) * 30.0) * 0.12
+    bed = drone * 0.5 + wind * 0.35 + choir * 0.5 + whistle + clicks
+    save("pulsar_fondo", reverb(bed, 3.5, 0.5), gain=0.7)
+
+    sec = 1.6
+    t = t_axis(sec)
     n = len(t)
-    thump = np.sin(2 * np.pi * (55.0 * np.exp(-t * 2.0) + 28.0) * t) * np.exp(-t * 5.0)
-    crack = band_noise(n, 300, 7000) * np.exp(-t * 18.0) * 0.6
-    ring = sum(np.sin(2 * np.pi * f * t) * np.exp(-t * d) * a for f, d, a in [(173.0, 3.0, 0.12), (419.0, 4.0, 0.08), (1033.0, 6.0, 0.05)])
-    save("pulso", reverb(thump + crack + ring, 1.5, 0.3, circular=False), gain=0.8)
+    swell = np.minimum(t / 0.12, 1.0) * np.exp(-np.maximum(t - 0.12, 0) * 3.2)  # crece rápido y se va despacio
+    sub = np.sin(2 * np.pi * np.cumsum(46.0 * np.exp(-t * 0.35)) / SR) * swell
+    whoosh = sweep_noise(n, 2400.0, 180.0) * np.exp(-((t - 0.2) / 0.3) ** 2)
+    shimmer = sum(np.sin(2 * np.pi * np.cumsum(f * (1.0 - 0.04 * t / sec) * np.ones(n)) / SR + k) for k, f in enumerate([220.0, 221.3, 329.6, 466.2, 659.3, 932.3]))
+    shimmer *= swell * (0.6 + 0.4 * np.sin(2 * np.pi * 7.0 * t)) / 6.0  # trémolo: brilla
+    # El cuerpo del "uuum": un tono grave-medio que baja un poco, con armónicos (se oye en bocinas chicas).
+    body = sum(np.sin(2 * np.pi * np.cumsum(h * 98.0 * (1.0 - 0.18 * t / sec) * np.ones(n)) / SR) / h for h in (1, 2, 3, 5)) * swell
+    pulso = sub * 0.5 + body * 0.45 + whoosh * 0.6 + shimmer * 0.8
+    pulso *= env(n, 0.0, 0.3)
+    save("pulso", reverb(pulso, 2.2, 0.4, circular=False), gain=0.75)
 
 
 if __name__ == "__main__":

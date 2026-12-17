@@ -9,7 +9,7 @@ const DIR := Vector3(0.55, -0.6, -0.58)   # hacia dónde está el cuerpo gigante
 # El pulsar gira y sus haces barren la estación como un faro.
 const PULSAR_DIST := 6000.0
 const PULSAR_OMEGA := 7.85      # radianes por segundo: 1.25 vueltas por segundo
-const PULSAR_INCL := 0.87       # ángulo entre el haz y el eje de giro (unos 50 grados)
+const PULSAR_INCL := 0.26       # ángulo entre los haces y el eje de giro (unos 15 grados)
 var pulsar_mat: ShaderMaterial
 var eje_rot := Vector3.UP
 var fase := 0.0
@@ -79,11 +79,11 @@ func build(which: String) -> void:
 			_aim_light(-d, Color(1.0, 0.6, 0.3), 0.6, false)
 			sky_mat.set_shader_parameter("brillo_estrellas", 1.0)
 		"pulsar":
-			# El eje de giro casi vertical, inclinado hacia ti: el disco se ve como un óvalo
-			# y uno de los haces pasa justo por la estación en cada vuelta.
-			var s := -d
+			# El eje de giro va hacia arriba (como lo ves desde la estación), un poquito
+			# inclinado hacia ti para que el anillo de la nube se vea como un óvalo.
+			# Los haces salen uno hacia arriba y otro hacia abajo, dando vueltas alrededor del eje.
 			var up := (Vector3.UP - d * d.dot(Vector3.UP)).normalized()
-			eje_rot = (s * cos(PULSAR_INCL) + up * sin(PULSAR_INCL)).normalized()
+			eje_rot = up.rotated(up.cross(d).normalized(), deg_to_rad(-20.0)).normalized()
 			pulsar_mat = _shader_mat("res://shaders/pulsar.gdshader")
 			pulsar_mat.set_shader_parameter("eje_rot", eje_rot)
 			pulsar_mat.set_shader_parameter("omega", PULSAR_OMEGA)
@@ -97,17 +97,21 @@ func build(which: String) -> void:
 			sky_mat.set_shader_parameter("brillo_estrellas", 1.0)
 
 
-## El pulsar gira: mueve el haz, y cuando pasa por la estación hay un destello y un golpe.
+## El pulsar gira: mueve los haces, y cada vez que el de arriba se voltea hacia la estación
+## hay un destello y un pulso.
 func _process(delta: float) -> void:
 	if pulsar_mat == null:
 		return
 	var before := fase
 	fase += PULSAR_OMEGA * delta
 	var s := -DIR.normalized()
-	var beam := s.rotated(eje_rot, fase)  # en fase 0 (y cada vuelta) el haz apunta justo a la estación
+	var hacia := (s - eje_rot * s.dot(eje_rot)).normalized()  # hacia la estación, de lado
+	var lado := (eje_rot * cos(PULSAR_INCL) + hacia * sin(PULSAR_INCL)).normalized()
+	var beam := lado.rotated(eje_rot, fase)  # en fase 0 (y cada vuelta) el haz se inclina hacia ti
 	pulsar_mat.set_shader_parameter("eje_haz", beam)
-	destello = maxf(destello - delta * 3.5, exp(-pow(beam.angle_to(s) / 0.13, 2.0)))
-	luz.light_energy = 0.4 + destello * 7.0
+	var cerca := wrapf(fase, -PI, PI)
+	destello = maxf(destello - delta * 3.5, exp(-pow(cerca / 0.35, 2.0)))
+	luz.light_energy = 0.4 + destello * 5.0
 	if floori(before / TAU) != floori(fase / TAU):
 		Sonido.play("pulso", -2.0, true)  # retumba la estación (y la radio del traje)
 
